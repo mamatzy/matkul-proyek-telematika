@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { getConfig, saveConfig } from './services/bridgeApi.js'
 import {
   AlertTriangle, ArrowDown, ArrowUp, CheckCircle2, ChevronDown, ChevronRight, Download, Loader2, MapPin,
   RefreshCw, Trash2, UploadCloud, X,
@@ -589,15 +590,9 @@ export default function ConfigEditor({ state, page, onNavigate }) {
   const load = async () => {
     setLoading(true); setLoadError(null); setOffline(false); setLastSyncAt(null)
     try {
-      const res = await fetch('/api/config')
-      const ct = res.headers.get('content-type') || ''
-      const txt = await res.text()
-      const looksHtml = /^\s*</.test(txt) || ct.includes('text/html')
-      if (!res.ok || looksHtml) {
-        throw new Error('offline')
-      }
-      let json
-      try { json = JSON.parse(txt) } catch { throw new Error('offline') }
+      const r = await getConfig()
+      const json = r.data
+      if (!r.ok) throw new Error('offline')
       const { draft: d, original: o } = normalizeConfig(json)
       setDraft(d); setOriginal(o); setDirty(false); setDownstreamDirty(false); setSaveMsg(null); setSaveErr(null)
     } catch (e) {
@@ -638,14 +633,8 @@ export default function ConfigEditor({ state, page, onNavigate }) {
     setSaving(true); setSaveErr(null); setSaveMsg(null)
     try {
       const body = serializeConfig(draft, original)
-      const res = await fetch('/api/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-      const txt = await res.text()
-      let data = null; try { data = txt ? JSON.parse(txt) : null } catch { data = txt }
-      if (!res.ok) {
-        const msg = data?.message || data?.error || (typeof data === 'string' && !/^\s*</.test(data) ? data : `HTTP ${res.status}`)
-        const details = data?.errors || data?.details
-        throw new Error(details ? `${msg}: ${JSON.stringify(details)}` : msg)
-      }
+      const r = await saveConfig(body)
+      if (!r.ok) throw new Error(r.message || 'Gagal simpan')
       const now = new Date().toLocaleTimeString('en-GB')
       setOriginal(body); setDirty(false); setOffline(false); setLastSyncAt(now)
       setSaveMsg(`Konfigurasi tersimpan ke data/config.json di Raspi dan dikirim ke perangkat keras (${now}).`)

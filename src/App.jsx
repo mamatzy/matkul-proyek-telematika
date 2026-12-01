@@ -1,13 +1,13 @@
-import { useEffect, useReducer, useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   Activity, AlertTriangle, ArrowLeft, ArrowUp, Car, Cpu, CornerUpRight, LayoutDashboard, MemoryStick, RotateCcw,
   ScrollText, Server, Settings, ShieldCheck, Siren, SlidersHorizontal, Thermometer, Timer, TrendingUp,
   Video, Wifi, WifiOff,
 } from 'lucide-react'
 import ConfigEditor from './ConfigEditor.jsx'
+import { useBridge } from './bridgeApi.js'
 
 /* ───────────── mock data & helpers ───────────── */
-const blank = (c = 'RED') => Object.fromEntries(Object.keys(DIRS).map((d) => [d, { straight: c, right: c }]))
 
 const DIRS = {
   N: { name: 'North Bound', role: 'Master', latency: null },
@@ -27,66 +27,68 @@ const TONE = {
 const TREND = [12, 9, 14, 28, 46, 62, 58, 44, 39, 41, 47, 55, 63, 71, 66, 52] // 06:00 → 21:00
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
-const drift = (v, a, b, s) => +clamp(v + (Math.random() - 0.5) * s, a, b).toFixed(1)
 const dur = (v) => clamp(12 + v * 2, 15, 60) // adaptive green time from vehicle count
 const now = () => new Date().toLocaleTimeString('en-GB')
 
-/* ───────────── FSM simulation ───────────── */
+/* ───────────── stream id mapping (dir → S-sid) ───────────── */
 
-function init() {
-  const vehicles = { N: 15, E: 9, S: 12, W: 6 }
+const DIR_TO_STREAM = { N: 0, E: 2, S: 4, W: 6 }
+
+function deriveState(status, _config) {
+  const {
+    master_state = 'ACTIVE_FLOW',
+    is_transitioning = false,
+    clearance_remaining_sec = 0,
+    streams = [],
+    health = {},
+    logs = []
+  } = status || {}
+
+  const isPreemption = master_state === 'PREEMPTION'
+  const isFault = master_state === 'FAULT' || !health.esp32_online
+  const emergency = isPreemption || isFault
+  const manual = master_state === 'MANUAL'
+
+  const signals = {}
+  const vehicles = {}
+  Object.keys(DIRS).forEach((dir) => {
+    const sid = DIR_TO_STREAM[dir]
+    const s = streams[sid]
+    signals[dir] = { straight: s?.color ?? 'RED', right: s?.color ?? 'RED' }
+    vehicles[dir] = s?.queue ?? 0
+  })
+
+  let greenIdx = 0
+  ORDER.forEach((dir, i) => {
+    const sid = DIR_TO_STREAM[dir]
+    if (streams[sid]?.color === 'GREEN') greenIdx = i
+  })
+
+  const left = clearance_remaining_sec > 0 ? clearance_remaining_sec : 30
+
   return {
-    idx: 0, total: dur(vehicles.N), left: 27, emergency: false, vehicles,
-    manual: false, signals: blank(),
-    cpu: 62.4, ram: 47.8, clock: now(),
-    logs: [
-      { t: '08:41:12', kind: 'fsm', msg: 'Phase changed: South green for 36s' },
-      { t: '08:40:36', kind: 'fsm', msg: 'Phase changed: East green for 30s' },
-      { t: '08:39:58', kind: 'net', msg: 'Slave 3 heartbeat timeout, entering safe mode' },
-      { t: '08:39:20', kind: 'warn', msg: 'Master CPU temperature above 65°C' },
-      { t: '08:38:44', kind: 'net', msg: 'Slave 1 and Slave 2 synchronized' },
-    ],
+    clock: now(),
+    emergency,
+    manual,
+    isPreemption,
+    isFault,
+    master_state,
+    cpu: health.cpu_temp ?? 0,
+    ram: health.ram_pct ?? 0,
+    esp32_online: health.esp32_online ?? false,
+    signals,
+    vehicles,
+    idx: greenIdx,
+    total: 30,
+    left,
+    is_transitioning,
+    clearance_remaining_sec,
+    logs: (logs || []).map((entry) => ({
+      t: entry?.t ?? now(),
+      kind: entry?.kind ?? 'fsm',
+      msg: typeof entry === 'string' ? entry : String(entry?.msg ?? entry),
+    })),
   }
-}
-
-function reducer(s, a) {
-  if (a.type === 'emergency') {
-    const emergency = !s.emergency
-    const msg = emergency ? 'Emergency all-red triggered from dashboard' : 'Adaptive mode resumed'
-    return { ...s, emergency, logs: [{ t: now(), kind: 'emg', msg }, ...s.logs].slice(0, 20) }
-  }
-  const base = { ...s, clock: now(), cpu: drift(s.cpu, 54, 74, 1.4), ram: drift(s.ram, 41, 56, 1) }
-    if (a.type === 'manual-toggle') {
-    if (s.emergency) return s
-    const manual = !s.manual
-    const signals = manual
-      ? Object.fromEntries(Object.keys(DIRS).map((d) => {
-          const st = lampStatus(s, d)
-          const c = st.safe ? 'RED' : st.color
-          return [d, { straight: c, right: c }]
-        }))
-      : s.signals
-    const msg = manual ? 'Manual override on, adaptive FSM paused' : 'Manual override off, adaptive FSM resumed'
-    return { ...s, manual, signals, logs: [{ t: now(), kind: 'manual', msg }, ...s.logs].slice(0, 20) }
-  }
-  if (a.type === 'manual-set') {
-    const { dir, set, color } = a
-    const msg = `Manual: ${DIRS[dir].name.split(' ')[0]} ${set} set to ${color}`
-    return { ...s, signals: { ...s.signals, [dir]: { ...s.signals[dir], [set]: color } }, logs: [{ t: now(), kind: 'manual', msg }, ...s.logs].slice(0, 20) }
-  }
-  if (a.type === 'manual-all') {
-    return { ...s, signals: blank(), logs: [{ t: now(), kind: 'manual', msg: 'Manual: all heads set to RED' }, ...s.logs].slice(0, 20) }
-  }
-  if (s.emergency || s.manual) return base
-  if (s.left > 1) return { ...base, left: s.left - 1 }
-
-  const idx = (s.idx + 1) % ORDER.length
-  const vehicles = { ...s.vehicles }
-  ORDER.forEach((d) => (vehicles[d] = clamp(Math.round(vehicles[d] + (Math.random() - 0.5) * 8), 3, 30)))
-  const dir = ORDER[idx]
-  const total = dur(vehicles[dir])
-  const msg = `Phase changed: ${DIRS[dir].name.split(' ')[0]} green for ${total}s (${vehicles[dir]} vehicles)`
-  return { ...base, idx, vehicles, total, left: total, logs: [{ t: now(), kind: 'fsm', msg }, ...s.logs].slice(0, 20) }
 }
 
 function lampStatus(s, dir) {
@@ -782,15 +784,29 @@ function Monitoring({ state, back, feeds, connected, page, onNavigate }) {
 }
 
 export default function App() {
-  const [state, dispatch] = useReducer(reducer, undefined, init)
+  const { status, config, setMode, setManualStream, setManualAll, preempt, resync, refreshConfig } = useBridge()
   const [page, setPage] = useState('dashboard')
   const [layout, setLayout] = useState('intersection')
   const { feeds, connected } = useCameraFeeds()
 
-  useEffect(() => {
-    const id = setInterval(() => dispatch({ type: 'tick' }), 1000)
-    return () => clearInterval(id)
-  }, [])
+  const state = status ? deriveState(status, config) : {
+    clock: now(), emergency: false, manual: false, isPreemption: false, isFault: false,
+    master_state: 'ACTIVE_FLOW', cpu: 0, ram: 0, esp32_online: false,
+    signals: {}, vehicles: {}, idx: 0, total: 30, left: 30, is_transitioning: false, clearance_remaining_sec: 0, logs: [],
+  }
+
+  const dispatch = (action) => {
+    if (action.type === 'emergency') {
+      if (state.emergency) { resync() } else { preempt() }
+    } else if (action.type === 'manual-toggle') {
+      setMode(state.manual ? 'AUTO' : 'MANUAL')
+    } else if (action.type === 'manual-set') {
+      const sid = DIR_TO_STREAM[action.dir]
+      setManualStream(sid, action.color)
+    } else if (action.type === 'manual-all') {
+      setManualAll('RED')
+    }
+  }
 
   return (
     <div className="min-h-screen bg-[#0c1116] p-4 font-sans text-slate-200 md:p-8">
@@ -802,7 +818,7 @@ export default function App() {
           <Monitoring state={state} back={() => setPage('dashboard')} feeds={feeds} connected={connected} page={page} onNavigate={setPage} />
         )}
         {page === 'config' && (
-          <ConfigEditor state={state} page={page} onNavigate={setPage} />
+          <ConfigEditor state={state} page={page} onNavigate={setPage} onConfigSaved={refreshConfig} />
         )}
       </div>
     </div>

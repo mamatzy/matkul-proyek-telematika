@@ -570,7 +570,7 @@ function StepPhysicalDefaults({ draft, setDraft }) {
 }
 
 /* ───────── Main ConfigEditor ───────── */
-export default function ConfigEditor({ state, page, onNavigate }) {
+export default function ConfigEditor({ state, page, onNavigate, onConfigSaved }) {
   const [step, setStep] = useState(0)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -649,6 +649,7 @@ export default function ConfigEditor({ state, page, onNavigate }) {
       const now = new Date().toLocaleTimeString('en-GB')
       setOriginal(body); setDirty(false); setOffline(false); setLastSyncAt(now)
       setSaveMsg(`Konfigurasi tersimpan ke data/config.json di Raspi dan dikirim ke perangkat keras (${now}).`)
+      onConfigSaved?.()
     } catch (e) {
       setSaveErr(e.message || 'Gagal menyimpan')
     } finally { setSaving(false) }

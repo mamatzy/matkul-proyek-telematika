@@ -1,22 +1,33 @@
-import { useEffect, useReducer, useState } from 'react'
+import { useEffect, useReducer, useRef, useState } from 'react'
 import {
-  Activity, AlertTriangle, ArrowLeft, ArrowUp, Car, Cpu, CornerUpRight, LayoutDashboard, MemoryStick, RotateCcw,
-  ScrollText, Server, Settings, ShieldCheck, Siren, SlidersHorizontal, Thermometer, Timer, TrendingUp,
-  Video, Wifi, WifiOff,
+  Activity, AlertTriangle, ArrowUp, Car, Cpu, CornerUpRight, MemoryStick,
+  Radio, RotateCcw, ScrollText, Server, ShieldCheck, Siren, SlidersHorizontal,
+  Thermometer, Timer, TrendingUp, Video, Wifi, WifiOff, ArrowLeft,
 } from 'lucide-react'
-import ConfigEditor from './ConfigEditor.jsx'
 
-/* ───────────── mock data & helpers ───────────── */
+const defaultHost = typeof window !== 'undefined' ? window.location.hostname : 'localhost'
+const WS_URL = import.meta.env.VITE_WS_URL ?? `ws://${defaultHost}:8765`
+
+/* ───────────── constants & helpers ───────────── */
 const blank = (c = 'RED') => Object.fromEntries(Object.keys(DIRS).map((d) => [d, { straight: c, right: c }]))
 
 const DIRS = {
-  N: { name: 'North Bound', role: 'Master', latency: null },
-  E: { name: 'East Bound', role: 'Slave 1', latency: 12 },
-  S: { name: 'South Bound', role: 'Slave 2', latency: 18 },
-  W: { name: 'West Bound', role: 'Slave 3', latency: null }, // timed out → safe mode
+  N: { name: 'North Bound', label: 'Utara', streams: [0, 1] },
+  E: { name: 'East Bound', label: 'Timur', streams: [2, 3] },
+  S: { name: 'South Bound', label: 'Selatan', streams: [4, 5] },
+  W: { name: 'West Bound', label: 'Barat', streams: [6, 7] },
 }
-const ORDER = ['N', 'E', 'S'] // W is in safe mode (blinking amber), skipped by the FSM
-const SAFE = { W: true }
+
+const STREAM_LIST = [
+  { id: 0, dir: 'N', set: 'straight', name: 'Utara Lurus' },
+  { id: 1, dir: 'N', set: 'right', name: 'Utara Kanan' },
+  { id: 2, dir: 'E', set: 'straight', name: 'Timur Lurus' },
+  { id: 3, dir: 'E', set: 'right', name: 'Timur Kanan' },
+  { id: 4, dir: 'S', set: 'straight', name: 'Selatan Lurus' },
+  { id: 5, dir: 'S', set: 'right', name: 'Selatan Kanan' },
+  { id: 6, dir: 'W', set: 'straight', name: 'Barat Lurus' },
+  { id: 7, dir: 'W', set: 'right', name: 'Barat Kanan' },
+]
 
 const TONE = {
   GREEN: { text: 'text-emerald-400', bg: 'bg-emerald-500/15', ring: 'ring-emerald-500/30', hex: '#34d399' },
@@ -24,112 +35,103 @@ const TONE = {
   RED: { text: 'text-rose-400', bg: 'bg-rose-500/15', ring: 'ring-rose-500/30', hex: '#fb7185' },
 }
 
-const TREND = [12, 9, 14, 28, 46, 62, 58, 44, 39, 41, 47, 55, 63, 71, 66, 52] // 06:00 → 21:00
-
-const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
-const drift = (v, a, b, s) => +clamp(v + (Math.random() - 0.5) * s, a, b).toFixed(1)
-const dur = (v) => clamp(12 + v * 2, 15, 60) // adaptive green time from vehicle count
+const TREND = [12, 9, 14, 28, 46, 62, 58, 44, 39, 41, 47, 55, 63, 71, 66, 52]
 const now = () => new Date().toLocaleTimeString('en-GB')
 
-/* ───────────── FSM simulation ───────────── */
-
+/* ───────────── fallback local state (saat WS belum connect) ───────────── */
 function init() {
-  const vehicles = { N: 15, E: 9, S: 12, W: 6 }
   return {
-    idx: 0, total: dur(vehicles.N), left: 27, emergency: false, vehicles,
-    manual: false, signals: blank(),
-    cpu: 62.4, ram: 47.8, clock: now(),
-    logs: [
-      { t: '08:41:12', kind: 'fsm', msg: 'Phase changed: South green for 36s' },
-      { t: '08:40:36', kind: 'fsm', msg: 'Phase changed: East green for 30s' },
-      { t: '08:39:58', kind: 'net', msg: 'Slave 3 heartbeat timeout, entering safe mode' },
-      { t: '08:39:20', kind: 'warn', msg: 'Master CPU temperature above 65°C' },
-      { t: '08:38:44', kind: 'net', msg: 'Slave 1 and Slave 2 synchronized' },
-    ],
+    fsm_state: 'OFFLINE',
+    serial_connected: false,
+    serial_port: '/dev/ttyUSB0',
+    emergency: false,
+    manual: false,
+    active_streams: [],
+    total: 10,
+    left: 0,
+    signals: blank('RED'),
+    streams: Object.fromEntries(
+      STREAM_LIST.map((s) => [
+        String(s.id),
+        { id: s.id, dir: s.dir, set: s.set, label: s.name, color: 'RED', command_byte: '0x00 (RED)', left: null, total: 10, queue: 0 },
+      ])
+    ),
+    vehicles: { N: 0, E: 0, S: 0, W: 0 },
+    cpu: 0,
+    ram: 0,
+    clock: now(),
+    logs: [{ t: now(), kind: 'warn', msg: `Menunggu koneksi ke backend Python (${WS_URL})...` }],
   }
 }
 
 function reducer(s, a) {
-  if (a.type === 'emergency') {
-    const emergency = !s.emergency
-    const msg = emergency ? 'Emergency all-red triggered from dashboard' : 'Adaptive mode resumed'
-    return { ...s, emergency, logs: [{ t: now(), kind: 'emg', msg }, ...s.logs].slice(0, 20) }
-  }
-  const base = { ...s, clock: now(), cpu: drift(s.cpu, 54, 74, 1.4), ram: drift(s.ram, 41, 56, 1) }
-    if (a.type === 'manual-toggle') {
-    if (s.emergency) return s
-    const manual = !s.manual
-    const signals = manual
-      ? Object.fromEntries(Object.keys(DIRS).map((d) => {
-          const st = lampStatus(s, d)
-          const c = st.safe ? 'RED' : st.color
-          return [d, { straight: c, right: c }]
-        }))
-      : s.signals
-    const msg = manual ? 'Manual override on, adaptive FSM paused' : 'Manual override off, adaptive FSM resumed'
-    return { ...s, manual, signals, logs: [{ t: now(), kind: 'manual', msg }, ...s.logs].slice(0, 20) }
-  }
+  if (a.type === 'tick') return { ...s, clock: now() }
+  if (a.type === 'emergency') return { ...s, emergency: !s.emergency }
+  if (a.type === 'manual-toggle') return s.emergency ? s : { ...s, manual: !s.manual }
+  if (a.type === 'manual-all') return { ...s, signals: blank('RED') }
   if (a.type === 'manual-set') {
     const { dir, set, color } = a
-    const msg = `Manual: ${DIRS[dir].name.split(' ')[0]} ${set} set to ${color}`
-    return { ...s, signals: { ...s.signals, [dir]: { ...s.signals[dir], [set]: color } }, logs: [{ t: now(), kind: 'manual', msg }, ...s.logs].slice(0, 20) }
+    return { ...s, signals: { ...s.signals, [dir]: { ...s.signals[dir], [set]: color } } }
   }
-  if (a.type === 'manual-all') {
-    return { ...s, signals: blank(), logs: [{ t: now(), kind: 'manual', msg: 'Manual: all heads set to RED' }, ...s.logs].slice(0, 20) }
-  }
-  if (s.emergency || s.manual) return base
-  if (s.left > 1) return { ...base, left: s.left - 1 }
-
-  const idx = (s.idx + 1) % ORDER.length
-  const vehicles = { ...s.vehicles }
-  ORDER.forEach((d) => (vehicles[d] = clamp(Math.round(vehicles[d] + (Math.random() - 0.5) * 8), 3, 30)))
-  const dir = ORDER[idx]
-  const total = dur(vehicles[dir])
-  const msg = `Phase changed: ${DIRS[dir].name.split(' ')[0]} green for ${total}s (${vehicles[dir]} vehicles)`
-  return { ...base, idx, vehicles, total, left: total, logs: [{ t: now(), kind: 'fsm', msg }, ...s.logs].slice(0, 20) }
+  return s
 }
 
 function lampStatus(s, dir) {
-  if (s.manual && !s.emergency) return { color: s.signals[dir].straight, dur: null, note: 'Manual override' }
-  if (SAFE[dir]) return { color: 'YELLOW', dur: null, note: 'Flashing amber (safe mode)', safe: true }
-  if (s.emergency) return { color: 'RED', dur: null, note: 'Emergency all-red' }
-  if (ORDER[s.idx] === dir) return { color: s.left <= 3 ? 'YELLOW' : 'GREEN', dur: s.total, left: s.left }
-  let wait = s.left
-  for (let i = (s.idx + 1) % ORDER.length; ORDER[i] !== dir; i = (i + 1) % ORDER.length) wait += dur(s.vehicles[ORDER[i]])
-  return { color: 'RED', dur: wait }
+  const sig = s.signals?.[dir] ?? { straight: 'RED', right: 'RED' }
+  const color =
+    sig.straight === 'GREEN' || sig.right === 'GREEN'
+      ? 'GREEN'
+      : sig.straight === 'YELLOW' || sig.right === 'YELLOW'
+        ? 'YELLOW'
+        : 'RED'
+
+  const dirStreams = DIRS[dir].streams.map((id) => s.streams?.[String(id)]).filter(Boolean)
+  const activeStream = dirStreams.find((st) => st.color === 'GREEN' || st.color === 'YELLOW')
+  return {
+    color,
+    straight: sig.straight,
+    right: sig.right,
+    dur: activeStream?.total ?? null,
+    left: activeStream?.left ?? null,
+    note: s.emergency ? 'Emergency all-red' : s.manual ? 'Manual override' : null,
+  }
 }
 
-/* ───────────── shared UI ───────────── */
-
-const WS_URL = 'ws://localhost:8765'
+/* ───────────── WebSocket hook ───────────── */
 const STALE_MS = 3000
 
-function useCameraFeeds(url = WS_URL) {
+function useBridge(url = WS_URL) {
   const [feeds, setFeeds] = useState({})
   const [connected, setConnected] = useState(false)
+  const [remote, setRemote] = useState(null)
+  const wsRef = useRef(null)
 
   useEffect(() => {
     let ws, retry
     let closed = false
     const connect = () => {
       ws = new WebSocket(url)
+      wsRef.current = ws
       ws.onopen = () => setConnected(true)
       ws.onerror = () => ws.close()
       ws.onclose = () => {
         setConnected(false)
+        setRemote(null)
         if (!closed) retry = setTimeout(connect, 2000)
       }
       ws.onmessage = (e) => {
         try {
           const m = JSON.parse(e.data)
+          if (m.type === 'state') {
+            setRemote(m.state)
+            return
+          }
           if (!m.dir || !DIRS[m.dir]) return
           const boxes = Array.isArray(m.boxes) ? m.boxes : []
           setFeeds((f) => ({
             ...f,
             [m.dir]: {
-              image: m.image
-                ? (m.image.startsWith('data:') ? m.image : `data:image/jpeg;base64,${m.image}`)
-                : null,
+              image: m.image ? (m.image.startsWith('data:') ? m.image : `data:image/jpeg;base64,${m.image}`) : null,
               width: m.width || 1280,
               height: m.height || 720,
               boxes,
@@ -137,16 +139,28 @@ function useCameraFeeds(url = WS_URL) {
               ts: Date.now(),
             },
           }))
-        } catch { /* abaikan pesan rusak */ }
+        } catch {
+          /* abaikan frame rusak */
+        }
       }
     }
     connect()
-    return () => { closed = true; clearTimeout(retry); ws?.close() }
+    return () => {
+      closed = true
+      clearTimeout(retry)
+      ws?.close()
+    }
   }, [url])
 
-  return { feeds, connected }
+  const send = (obj) => {
+    if (wsRef.current?.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify(obj))
+    }
+  }
+  return { feeds, connected, remote, send }
 }
 
+/* ───────────── shared UI ───────────── */
 const Card = ({ title, icon: Icon, right, className = '', children }) => (
   <section className={`flex flex-col rounded-2xl border border-[#232c36] bg-[#141a21] p-5 ${className}`}>
     <header className="mb-4 flex items-center justify-between gap-3">
@@ -171,13 +185,12 @@ const Meter = ({ value, max = 100, warn = 70 }) => (
   <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#232c36]">
     <div
       className={`h-full rounded-full transition-all duration-700 ${value >= warn ? 'bg-amber-400' : 'bg-sky-400'}`}
-      style={{ width: `${(value / max) * 100}%` }}
+      style={{ width: `${Math.min(100, (value / max) * 100)}%` }}
     />
   </div>
 )
 
 /* ───────────── dashboard cards ───────────── */
-
 function IntersectionDiagram({ state }) {
   const cars = {
     N: { x: 128, y: 88, dx: 0, dy: -15, w: 10, h: 12 },
@@ -185,7 +198,12 @@ function IntersectionDiagram({ state }) {
     E: { x: 222, y: 128, dx: 15, dy: 0, w: 12, h: 10 },
     W: { x: 76, y: 182, dx: -15, dy: 0, w: 12, h: 10 },
   }
-  const heads = { N: [104, 104], E: [216, 104], S: [216, 216], W: [104, 216] }
+  const heads = {
+    N: { straight: [104, 104], right: [104, 84] },
+    E: { straight: [216, 104], right: [236, 104] },
+    S: { straight: [216, 216], right: [216, 236] },
+    W: { straight: [104, 216], right: [84, 216] },
+  }
   const labels = { N: [160, 16], E: [308, 164], S: [160, 316], W: [12, 164] }
 
   return (
@@ -201,20 +219,23 @@ function IntersectionDiagram({ state }) {
         <line x1="202" y1="122" x2="202" y2="158" /><line x1="118" y1="162" x2="118" y2="198" />
       </g>
       {Object.keys(DIRS).map((d) => {
-        const st = lampStatus(state, d)
+        const sig = state.signals?.[d] ?? { straight: 'RED', right: 'RED' }
         const c = cars[d]
-        const [hx, hy] = heads[d]
+        const [sx, sy] = heads[d].straight
+        const [rx, ry] = heads[d].right
         const [lx, ly] = labels[d]
-        const n = Math.min(state.vehicles[d], 5)
+        const n = Math.min(state.vehicles?.[d] ?? 0, 5)
         return (
           <g key={d}>
             {Array.from({ length: n }).map((_, i) => (
               <rect key={i} x={c.x + c.dx * i} y={c.y + c.dy * i} width={c.w} height={c.h} rx="2" fill="#64748b" />
             ))}
-            <g className={st.safe ? 'animate-pulse' : ''}>
-              <circle cx={hx} cy={hy} r="12" fill={TONE[st.color].hex} opacity=".22" />
-              <circle cx={hx} cy={hy} r="6" fill={TONE[st.color].hex} />
-            </g>
+            {/* Kepala lampu Lurus */}
+            <circle cx={sx} cy={sy} r="10" fill={TONE[sig.straight].hex} opacity=".25" />
+            <circle cx={sx} cy={sy} r="5.5" fill={TONE[sig.straight].hex} />
+            {/* Kepala lampu Kanan */}
+            <circle cx={rx} cy={ry} r="8" fill={TONE[sig.right].hex} opacity=".25" />
+            <circle cx={rx} cy={ry} r="4.5" fill={TONE[sig.right].hex} />
             <text x={lx} y={ly} textAnchor="middle" dominantBaseline="middle" className="fill-slate-400 text-[13px] font-semibold">{d}</text>
           </g>
         )
@@ -224,121 +245,167 @@ function IntersectionDiagram({ state }) {
 }
 
 function ConstructionDiagram({ state }) {
-  // Diagram jalan lurus dengan penyempitan / konstruksi di satu sisi
+  const stE = lampStatus(state, 'E')
+  const stW = lampStatus(state, 'W')
   return (
     <svg viewBox="0 0 320 320" className="mx-auto w-full max-w-[380px]" role="img" aria-label="Construction diagram">
       <rect x="0" y="120" width="320" height="80" fill="#1e262f" />
       <line x1="0" y1="160" x2="320" y2="160" stroke="#3a4655" strokeWidth="2" strokeDasharray="10 8" />
-      
-      {/* Area Konstruksi (Memblokir lajur atas) */}
       <rect x="120" y="122" width="80" height="36" rx="4" fill="#fbbf24" opacity="0.8" />
-      <g opacity="0.2">
-        <line x1="130" y1="122" x2="120" y2="158" stroke="#000" strokeWidth="4" />
-        <line x1="150" y1="122" x2="140" y2="158" stroke="#000" strokeWidth="4" />
-        <line x1="170" y1="122" x2="160" y2="158" stroke="#000" strokeWidth="4" />
-        <line x1="190" y1="122" x2="180" y2="158" stroke="#000" strokeWidth="4" />
-      </g>
       <text x="160" y="140" textAnchor="middle" dominantBaseline="middle" className="fill-amber-900 text-[10px] font-bold">AREA KONSTRUKSI</text>
-
-      {/* East Bound (Master) - Lajur bawah mengarah ke kanan */}
       <g>
-        <circle cx="100" cy="180" r="12" fill={TONE[lampStatus(state, 'E').color].hex} opacity=".22" />
-        <circle cx="100" cy="180" r="6" fill={TONE[lampStatus(state, 'E').color].hex} />
-        <text x="100" y="210" textAnchor="middle" className="fill-slate-400 text-[12px] font-semibold">Master (E)</text>
-        {/* Dummy cars waiting */}
-        <rect x="60" y="172" width="12" height="10" rx="2" fill="#64748b" />
-        <rect x="40" y="172" width="12" height="10" rx="2" fill="#64748b" />
+        <circle cx="100" cy="180" r="12" fill={TONE[stE.color].hex} opacity=".22" />
+        <circle cx="100" cy="180" r="6" fill={TONE[stE.color].hex} />
+        <text x="100" y="210" textAnchor="middle" className="fill-slate-400 text-[12px] font-semibold">East (S2/S3)</text>
       </g>
-
-      {/* West Bound (Slave) - Lajur atas mengarah ke kiri, menunggu sebelum konstruksi */}
-      <g className={SAFE['W'] ? 'animate-pulse' : ''}>
-        <circle cx="220" cy="140" r="12" fill={TONE[lampStatus(state, 'W').color].hex} opacity=".22" />
-        <circle cx="220" cy="140" r="6" fill={TONE[lampStatus(state, 'W').color].hex} />
-        <text x="220" y="110" textAnchor="middle" className="fill-slate-400 text-[12px] font-semibold">Slave (W)</text>
-        <rect x="248" y="132" width="12" height="10" rx="2" fill="#64748b" />
-        <rect x="268" y="132" width="12" height="10" rx="2" fill="#64748b" />
+      <g>
+        <circle cx="220" cy="140" r="12" fill={TONE[stW.color].hex} opacity=".22" />
+        <circle cx="220" cy="140" r="6" fill={TONE[stW.color].hex} />
+        <text x="220" y="110" textAnchor="middle" className="fill-slate-400 text-[12px] font-semibold">West (S6/S7)</text>
       </g>
     </svg>
   )
 }
 
 function PhaseCard({ state }) {
-  const dir = ORDER[state.idx]
-  const next = DIRS[ORDER[(state.idx + 1) % ORDER.length]].name
-  const elapsed = ((state.total - state.left) / state.total) * 100
-  if (state.emergency)
+  const activeIds = state.active_streams ?? []
+  const activeLabels = activeIds.map((id) => `S${id} (${STREAM_LIST[id]?.name ?? ''})`).join(' + ')
+  const total = Math.max(1, state.total || 10)
+  const left = state.left ?? 0
+  const elapsed = Math.min(100, Math.max(0, ((total - left) / total) * 100))
+
+  const anyYellow = Object.values(state.streams ?? {}).some((st) => st.color === 'YELLOW')
+  const badgeColor = state.emergency ? 'RED' : anyYellow ? 'YELLOW' : activeIds.length > 0 ? 'GREEN' : 'RED'
+
+  if (state.emergency) {
     return (
-      <Card title="Current active phase" icon={Timer} className="border-rose-500/40">
-        <p className="font-display text-5xl font-bold text-rose-400">All red</p>
-        <p className="mt-2 text-sm text-slate-400">Adaptive control is paused. All lamps are holding red.</p>
+      <Card title="Perintah ESP32 saat ini" icon={Timer} className="border-rose-500/40">
+        <p className="font-display text-4xl font-bold text-rose-400">ALL RED (0x00)</p>
+        <p className="mt-2 text-sm text-slate-400">Mode darurat aktif. Semua stream S0–S7 dikunci merah di ESP32.</p>
       </Card>
     )
-  if (state.manual)
+  }
+  if (state.manual) {
     return (
-      <Card title="Current active phase" icon={Timer} className="border-amber-500/40">
-        <p className="font-display text-5xl font-bold text-amber-400">Manual</p>
-        <p className="mt-2 text-sm text-slate-400">Adaptive FSM is paused. Lamps follow the manual control card.</p>
+      <Card title="Perintah ESP32 saat ini" icon={Timer} className="border-amber-500/40">
+        <p className="font-display text-4xl font-bold text-amber-400">MANUAL OVERRIDE</p>
+        <p className="mt-2 text-sm text-slate-400">
+          Stream hijau: {activeIds.length ? activeLabels : 'Tidak ada (Semua Merah)'}
+        </p>
       </Card>
     )
+  }
   return (
-    <Card title="Current active phase" icon={Timer} right={<Badge color={state.left <= 3 ? 'YELLOW' : 'GREEN'}>{state.left <= 3 ? 'YELLOW' : 'GREEN'}</Badge>}>
+    <Card
+      title="Perintah ESP32 saat ini"
+      icon={Timer}
+      right={<Badge color={badgeColor}>{anyYellow ? 'CLEARANCE' : state.fsm_state}</Badge>}
+    >
       <div className="flex items-end justify-between gap-4">
         <div>
-          <p className="font-display text-4xl font-bold leading-none text-slate-100">{DIRS[dir].name}</p>
-          <p className="mt-2 text-sm text-slate-400">Next: {next}</p>
+          <p className="font-display text-2xl font-bold leading-snug text-slate-100">
+            {activeIds.length > 0 ? activeLabels : anyYellow ? 'Transisi Kuning / All-Red' : 'Menunggu fase'}
+          </p>
+          <p className="mt-2 text-xs text-slate-400">
+            FSM: <span className="font-mono text-slate-300">{state.fsm_state}</span>
+          </p>
         </div>
-        <p className={`font-display text-7xl font-bold leading-none tabular-nums ${state.left <= 3 ? TONE.YELLOW.text : TONE.GREEN.text}`}>
-          {String(state.left).padStart(2, '0')}<span className="ml-1 text-2xl text-slate-500">s</span>
+        <p className={`font-display text-6xl font-bold leading-none tabular-nums ${anyYellow ? TONE.YELLOW.text : TONE.GREEN.text}`}>
+          {String(left).padStart(2, '0')}<span className="ml-1 text-xl text-slate-500">s</span>
         </p>
       </div>
       <div className="mt-5 h-1.5 overflow-hidden rounded-full bg-[#232c36]">
-        <div className="h-full rounded-full bg-emerald-400 transition-all duration-1000 ease-linear" style={{ width: `${elapsed}%` }} />
+        <div className="h-full rounded-full bg-emerald-400 transition-all duration-300 ease-linear" style={{ width: `${elapsed}%` }} />
       </div>
     </Card>
   )
 }
 
-function HealthCard({ state }) {
-  const hot = state.cpu >= 70
-  const slaves = ['E', 'S', 'W']
+function StreamMatrixCard({ state }) {
+  return (
+    <Card
+      title="Status Realtime 8 Stream (Master → ESP32)"
+      icon={Radio}
+      right={<span className="font-mono text-xs text-slate-500">CMD_SET_STREAM (0x30)</span>}
+    >
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-8">
+        {STREAM_LIST.map((item) => {
+          const st = state.streams?.[String(item.id)] ?? { color: 'RED', command_byte: '0x00 (RED)', left: null, queue: 0 }
+          const color = st.color || 'RED'
+          return (
+            <div
+              key={item.id}
+              className={`rounded-xl border p-3 transition ${
+                color === 'GREEN'
+                  ? 'border-emerald-500/40 bg-emerald-500/10'
+                  : color === 'YELLOW'
+                    ? 'border-amber-500/40 bg-amber-500/10'
+                    : 'border-[#232c36] bg-[#10161c]'
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <span className="font-mono text-xs font-bold text-slate-300">S{item.id}</span>
+                <Badge color={color}>{color}</Badge>
+              </div>
+              <p className="mt-2 text-xs font-semibold text-slate-200">{item.name}</p>
+              <p className="mt-1 font-mono text-[11px] text-slate-400">{st.command_byte}</p>
+              <div className="mt-2 flex items-center justify-between border-t border-[#232c36] pt-1.5 text-[11px] text-slate-400">
+                <span>PCU: <b className="text-slate-200">{st.queue ?? 0}</b></span>
+                <span>{st.left != null ? `${st.left}s` : '-'}</span>
+              </div>
+            </div>
+          )
+        })}
+      </div>
+    </Card>
+  )
+}
+
+function HealthCard({ state, wsConnected }) {
+  const hot = (state.cpu ?? 0) >= 70
   return (
     <Card title="System and hardware health" icon={Server} className="h-full">
       <div className="space-y-5">
         <div>
           <div className="mb-2 flex items-center justify-between text-sm">
             <span className="flex items-center gap-2 text-slate-400"><Thermometer size={15} />CPU temperature</span>
-            <span className={`font-semibold tabular-nums ${hot ? 'text-amber-400' : 'text-slate-100'}`}>{state.cpu.toFixed(1)}°C</span>
+            <span className={`font-semibold tabular-nums ${hot ? 'text-amber-400' : 'text-slate-100'}`}>{(state.cpu ?? 0).toFixed(1)}°C</span>
           </div>
-          <Meter value={state.cpu} max={90} warn={70} />
+          <Meter value={state.cpu ?? 0} max={90} warn={70} />
         </div>
         <div>
           <div className="mb-2 flex items-center justify-between text-sm">
             <span className="flex items-center gap-2 text-slate-400"><MemoryStick size={15} />RAM usage</span>
-            <span className="font-semibold tabular-nums text-slate-100">{state.ram.toFixed(1)}%</span>
+            <span className="font-semibold tabular-nums text-slate-100">{(state.ram ?? 0).toFixed(1)}%</span>
           </div>
-          <Meter value={state.ram} />
+          <Meter value={state.ram ?? 0} />
         </div>
         <div className="flex items-center justify-between text-sm">
-          <span className="flex items-center gap-2 text-slate-400"><Cpu size={15} />AI inference</span>
-          <span className="font-semibold text-slate-100">24 FPS</span>
+          <span className="flex items-center gap-2 text-slate-400"><Cpu size={15} />FSM State</span>
+          <span className="font-mono text-xs font-semibold text-slate-100">{state.fsm_state}</span>
         </div>
       </div>
       <div className="mt-6 border-t border-[#232c36] pt-4">
         <p className="mb-3 text-sm font-semibold text-slate-300">Connections</p>
         <ul className="space-y-2.5 text-sm">
           <li className="flex items-center justify-between">
-            <span className="flex items-center gap-2 text-slate-300"><Wifi size={15} className="text-emerald-400" />Master (this device)</span>
-            <span className="text-emerald-400">Online</span>
+            <span className="flex items-center gap-2 text-slate-300">
+              {wsConnected ? <Wifi size={15} className="text-emerald-400" /> : <WifiOff size={15} className="text-rose-400" />}
+              Python Master WS
+            </span>
+            <span className={wsConnected ? 'text-emerald-400' : 'text-rose-400'}>
+              {wsConnected ? 'Online' : 'Offline'}
+            </span>
           </li>
-          {slaves.map((d) => (
-            <li key={d} className="flex items-center justify-between">
-              <span className="flex items-center gap-2 text-slate-300">
-                {SAFE[d] ? <WifiOff size={15} className="text-amber-400" /> : <Wifi size={15} className="text-emerald-400" />}
-                {DIRS[d].role} ({d})
-              </span>
-              {SAFE[d] ? <span className="text-amber-400">Timeout</span> : <span className="tabular-nums text-slate-400">{DIRS[d].latency} ms</span>}
-            </li>
-          ))}
+          <li className="flex items-center justify-between">
+            <span className="flex items-center gap-2 text-slate-300">
+              {state.serial_connected ? <Wifi size={15} className="text-emerald-400" /> : <WifiOff size={15} className="text-amber-400" />}
+              ESP32-S3 UART
+            </span>
+            <span className={state.serial_connected ? 'text-emerald-400' : 'text-amber-400'}>
+              {state.serial_connected ? state.serial_port : 'Disconnected'}
+            </span>
+          </li>
         </ul>
       </div>
     </Card>
@@ -401,7 +468,7 @@ function ActionsCard({ emergency, onToggle }) {
         {emergency ? <><RotateCcw size={22} />Resume adaptive mode</> : armed ? <><AlertTriangle size={22} />Press again to confirm</> : <><Siren size={22} />Emergency all-red</>}
       </button>
       <p className="mt-3 text-sm text-slate-500">
-        {emergency ? 'All lamps are red. Adaptive control resumes from the last phase.' : 'Forces every lamp to red immediately. Confirm within 3 seconds.'}
+        {emergency ? 'All lamps are red. Click to resume adaptive YOLO control.' : 'Forces every stream (S0–S7) to red on ESP32 immediately. Confirm within 3 seconds.'}
       </p>
     </Card>
   )
@@ -415,15 +482,16 @@ const LOG_ICON = {
   emg: { i: Siren, c: 'text-rose-400' },
 }
 
-function LogsCard({ logs }) {
+function LogsCard({ logs = [] }) {
   return (
-    <Card title="Recent logs" icon={ScrollText} className="h-full">
+    <Card title="Recent controller & ESP32 logs" icon={ScrollText} className="h-full">
       <ul className="max-h-[230px] space-y-1 overflow-y-auto pr-1">
-        {logs.slice(0, 7).map((l, i) => {
-          const { i: Icon, c } = LOG_ICON[l.kind]
+        {logs.slice(0, 12).map((l, i) => {
+          const entry = LOG_ICON[l.kind] ?? LOG_ICON.fsm
+          const Icon = entry.i
           return (
             <li key={`${l.t}-${i}`} className="flex items-start gap-3 rounded-lg px-2 py-1.5 text-sm hover:bg-[#1a222b]">
-              <Icon size={15} className={`mt-0.5 shrink-0 ${c}`} />
+              <Icon size={15} className={`mt-0.5 shrink-0 ${entry.c}`} />
               <span className="text-slate-300">{l.msg}</span>
               <span className="ml-auto shrink-0 tabular-nums text-slate-500">{l.t}</span>
             </li>
@@ -442,25 +510,34 @@ const SETS = [
   { key: 'right', label: 'Kanan', icon: CornerUpRight },
 ]
 
-// Dua kepala lampu bentrok jika: arah tegak lurus (apa pun), atau arah berlawanan
-// dengan satu lurus dan satu belok kanan. Satu arah yang sama tidak bentrok.
 function conflicts(a, b) {
   if (a[0] === b[0]) return false
   if (OPPOSITE[a[0]] === b[0]) return a[1] !== b[1]
   return true
 }
 
-function SignalHead({ color, onPick, disabled, label, icon: Icon }) {
+function SignalHead({ color, onPick, disabled, label, streamId, icon: Icon }) {
   return (
     <div className="flex flex-col items-center gap-2">
+      <span className="font-mono text-[11px] font-bold text-slate-500">S{streamId}</span>
       <div className="flex flex-col gap-1.5 rounded-xl border border-[#232c36] bg-[#0c1116] p-2">
         {['RED', 'YELLOW', 'GREEN'].map((c) => {
           const on = color === c
+          // ESP32 transisi YELLOW otomatis saat GREEN -> RED, jadi klik langsung hanya untuk RED & GREEN
+          const isYellowBtn = c === 'YELLOW'
+          const btnDisabled = disabled || isYellowBtn
           return (
             <button
-              key={c} type="button" disabled={disabled} onClick={() => onPick(c)}
-              aria-label={`${label}: ${WARNA[c]}`} aria-pressed={on}
-              className={`h-8 w-8 rounded-full border transition focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${disabled ? 'cursor-not-allowed' : 'hover:scale-110'}`}
+              key={c}
+              type="button"
+              disabled={btnDisabled}
+              onClick={() => onPick(c)}
+              title={isYellowBtn ? 'Kuning berjalan otomatis saat transisi Hijau ke Merah' : `Set S${streamId} ke ${c}`}
+              aria-label={`${label}: ${WARNA[c]}`}
+              aria-pressed={on}
+              className={`h-8 w-8 rounded-full border transition focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+                btnDisabled ? 'cursor-not-allowed' : 'hover:scale-110'
+              }`}
               style={{
                 background: on ? TONE[c].hex : '#1a222b',
                 borderColor: on ? TONE[c].hex : '#2b3540',
@@ -485,17 +562,12 @@ function ManualCard({ state, dispatch }) {
 
   const { manual, emergency } = state
   const editable = manual && !emergency
-  const view = (d) => {
-    if (editable) return state.signals[d]
-    const c = lampStatus(state, d).color
-    return { straight: c, right: c }
-  }
 
   const pick = (dir, set, color) => {
     if (color !== 'RED') {
       for (const d of Object.keys(DIRS)) {
         for (const { key, label } of SETS) {
-          const other = state.signals[d][key]
+          const other = state.signals?.[d]?.[key] ?? 'RED'
           if (other !== 'RED' && conflicts([dir, set], [d, key])) {
             const mine = SETS.find((x) => x.key === set).label
             setNotice(`Ditolak: ${NAMA[dir]} ${mine} tidak bisa ${WARNA[color]} karena ${NAMA[d]} ${label} masih ${WARNA[other]}. Merahkan dulu lampu yang bentrok.`)
@@ -510,7 +582,7 @@ function ManualCard({ state, dispatch }) {
 
   return (
     <Card
-      title="Kontrol lampu manual"
+      title="Kontrol lampu manual (Kirim ke ESP32)"
       icon={SlidersHorizontal}
       right={
         <div className="flex items-center gap-2">
@@ -522,9 +594,13 @@ function ManualCard({ state, dispatch }) {
             Semua merah
           </button>
           <button
-            role="switch" aria-checked={manual} disabled={emergency}
+            role="switch"
+            aria-checked={manual}
+            disabled={emergency}
             onClick={() => { setNotice(null); dispatch({ type: 'manual-toggle' }) }}
-            className={`rounded-lg px-3 py-1.5 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-40 ${manual ? 'bg-amber-400 text-slate-900' : 'bg-sky-500/15 text-sky-300 hover:bg-sky-500/25'}`}
+            className={`rounded-lg px-3 py-1.5 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-40 ${
+              manual ? 'bg-amber-400 text-slate-900' : 'bg-sky-500/15 text-sky-300 hover:bg-sky-500/25'
+            }`}
           >
             {manual ? 'Mode manual aktif' : 'Aktifkan mode manual'}
           </button>
@@ -535,8 +611,8 @@ function ManualCard({ state, dispatch }) {
         {emergency
           ? 'Emergency all-red aktif, kontrol manual dikunci.'
           : manual
-            ? 'FSM adaptif dijeda. Klik bulatan lampu untuk mengubah warna. Hijau yang bentrok akan ditolak.'
-            : 'Menampilkan status lampu otomatis. Aktifkan mode manual untuk mengubah lampu (FSM adaptif dijeda).'}
+            ? 'FSM adaptif dijeda. Klik lampu Merah atau Hijau untuk mengirim CMD_SET_STREAM ke ESP32 (Kuning berjalan otomatis saat pindah ke Merah).'
+            : 'Menampilkan status lampu otomatis dari ESP32. Aktifkan mode manual untuk mengambil alih kontrol lampu.'}
       </p>
       {notice && (
         <p role="alert" className="mb-4 flex items-start gap-2 rounded-lg bg-rose-500/10 px-3 py-2 text-sm text-rose-300 ring-1 ring-rose-500/30">
@@ -544,40 +620,43 @@ function ManualCard({ state, dispatch }) {
         </p>
       )}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {Object.keys(DIRS).map((d) => (
-          <div key={d} className="rounded-xl border border-[#232c36] bg-[#10161c] p-4">
-            <div className="mb-4 flex items-center justify-between">
-              <h3 className="font-display text-lg font-bold text-slate-100">{DIRS[d].name}</h3>
-              {SAFE[d] ? <Badge color="YELLOW">Timeout</Badge> : <span className="text-xs text-slate-500">{DIRS[d].role}</span>}
-            </div>
-            <div className="flex justify-around">
-              {SETS.map((s) => (
+        {Object.keys(DIRS).map((d) => {
+          const [sStraight, sRight] = DIRS[d].streams
+          const sig = state.signals?.[d] ?? { straight: 'RED', right: 'RED' }
+          return (
+            <div key={d} className="rounded-xl border border-[#232c36] bg-[#10161c] p-4">
+              <div className="mb-4 flex items-center justify-between">
+                <h3 className="font-display text-lg font-bold text-slate-100">{DIRS[d].name}</h3>
+                <span className="font-mono text-xs text-slate-500">S{sStraight} / S{sRight}</span>
+              </div>
+              <div className="flex justify-around">
                 <SignalHead
-                  key={s.key} label={s.label} icon={s.icon}
-                  color={view(d)[s.key]} disabled={!editable}
-                  onPick={(c) => pick(d, s.key, c)}
+                  label="Lurus"
+                  streamId={sStraight}
+                  icon={ArrowUp}
+                  color={sig.straight}
+                  disabled={!editable}
+                  onPick={(c) => pick(d, 'straight', c)}
                 />
-              ))}
+                <SignalHead
+                  label="Kanan"
+                  streamId={sRight}
+                  icon={CornerUpRight}
+                  color={sig.right}
+                  disabled={!editable}
+                  onPick={(c) => pick(d, 'right', c)}
+                />
+              </div>
             </div>
-          </div>
-        ))}
+          )
+        })}
       </div>
     </Card>
   )
 }
 
 /* ───────────── pages ───────────── */
-
-function Header({ state, right, page, onNavigate }) {
-  const nav = (id, label, Icon) => (
-    <button
-      key={id}
-      onClick={() => onNavigate(id)}
-      className={`flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${page === id ? 'bg-sky-500/20 text-sky-300 ring-1 ring-sky-500/30' : 'text-slate-400 hover:bg-[#1a222b] hover:text-slate-200'}`}
-    >
-      <Icon size={15} />{label}
-    </button>
-  )
+function Header({ state, wsConnected, right }) {
   return (
     <header className="mb-6 flex flex-wrap items-center justify-between gap-4">
       <div className="flex items-center gap-3">
@@ -585,24 +664,30 @@ function Header({ state, right, page, onNavigate }) {
         <div>
           <h1 className="font-display text-3xl font-bold text-slate-100">Location Node 01</h1>
           <p className="text-sm text-slate-500">Adaptive signal control, edge dashboard</p>
-          <nav className="mt-2 flex flex-wrap gap-1">
-            {nav('dashboard', 'Dashboard', LayoutDashboard)}
-            {nav('config', 'Konfigurasi', Settings)}
-          </nav>
         </div>
       </div>
-      <div className="flex items-center gap-3">
-        {state.emergency ? <Badge color="RED" pulse>EMERGENCY ALL-RED</Badge> : state.manual ? <Badge color="YELLOW">MANUAL OVERRIDE</Badge> : <Badge color="GREEN">ADAPTIVE MODE</Badge>}
+      <div className="flex flex-wrap items-center gap-3">
+        {!wsConnected ? (
+          <Badge color="RED">WS DISCONNECTED</Badge>
+        ) : !state.serial_connected ? (
+          <Badge color="YELLOW" pulse>ESP32 SERIAL OFFLINE</Badge>
+        ) : state.emergency ? (
+          <Badge color="RED" pulse>EMERGENCY ALL-RED</Badge>
+        ) : state.manual ? (
+          <Badge color="YELLOW">MANUAL OVERRIDE</Badge>
+        ) : (
+          <Badge color="GREEN">ESP32 ADAPTIVE LIVE</Badge>
+        )}
         <span className="font-display text-2xl tabular-nums text-slate-300">{state.clock}</span>
       </div>
     </header>
   )
 }
 
-function Dashboard({ state, dispatch, open, layout, setLayout, page, onNavigate }) {
+function Dashboard({ state, wsConnected, dispatch, open, layout, setLayout }) {
   return (
     <>
-      <Header state={state} page={page} onNavigate={onNavigate} />
+      <Header state={state} wsConnected={wsConnected} />
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <Card
           title="Intersection map"
@@ -613,8 +698,8 @@ function Dashboard({ state, dispatch, open, layout, setLayout, page, onNavigate 
               <select
                 value={layout}
                 onChange={(e) => {
-                  e.stopPropagation();
-                  setLayout(e.target.value);
+                  e.stopPropagation()
+                  setLayout(e.target.value)
                 }}
                 className="cursor-pointer rounded-md border border-[#2b3540] bg-[#1a222b] px-2 py-1.5 text-xs font-semibold text-slate-300 outline-none transition focus:border-sky-500 focus:ring-1 focus:ring-sky-500"
               >
@@ -636,8 +721,9 @@ function Dashboard({ state, dispatch, open, layout, setLayout, page, onNavigate 
           </button>
         </Card>
         <div className="lg:col-span-4"><PhaseCard state={state} /></div>
-        <div className="lg:col-span-3 lg:row-span-2"><HealthCard state={state} /></div>
+        <div className="lg:col-span-3 lg:row-span-2"><HealthCard state={state} wsConnected={wsConnected} /></div>
         <div className="lg:col-span-4"><ActionsCard emergency={state.emergency} onToggle={() => dispatch({ type: 'emergency' })} /></div>
+        <div className="lg:col-span-12"><StreamMatrixCard state={state} /></div>
         <div className="lg:col-span-12"><ManualCard state={state} dispatch={dispatch} /></div>
         <div className="lg:col-span-7"><TrendCard /></div>
         <div className="lg:col-span-5"><LogsCard logs={state.logs} /></div>
@@ -646,30 +732,16 @@ function Dashboard({ state, dispatch, open, layout, setLayout, page, onNavigate 
   )
 }
 
-const BOXES = [
-  'left-[12%] top-[52%] h-[22%] w-[18%]',
-  'left-[46%] top-[40%] h-[20%] w-[16%]',
-  'left-[68%] top-[58%] h-[24%] w-[20%]',
-  'left-[28%] top-[28%] h-[16%] w-[12%]',
-]
-
 function BoxOverlay({ feed }) {
   const fs = feed.height * 0.035
   return (
-    <svg
-      viewBox={`0 0 ${feed.width} ${feed.height}`}
-      preserveAspectRatio="xMidYMid slice"
-      className="absolute inset-0 h-full w-full"
-    >
+    <svg viewBox={`0 0 ${feed.width} ${feed.height}`} preserveAspectRatio="xMidYMid slice" className="absolute inset-0 h-full w-full">
       {feed.boxes.map((b, i) => {
         const label = `${b.label ?? 'vehicle'}${b.conf != null ? ` ${Number(b.conf).toFixed(2)}` : ''}`
         const lw = label.length * fs * 0.6 + fs * 0.6
         return (
           <g key={i}>
-            <rect
-              x={b.x1} y={b.y1} width={b.x2 - b.x1} height={b.y2 - b.y1}
-              fill="none" stroke="#34d399" strokeWidth="2" vectorEffect="non-scaling-stroke"
-            />
+            <rect x={b.x1} y={b.y1} width={b.x2 - b.x1} height={b.y2 - b.y1} fill="none" stroke="#34d399" strokeWidth="2" vectorEffect="non-scaling-stroke" />
             <rect x={b.x1} y={b.y1 - fs * 1.3} width={lw} height={fs * 1.3} fill="#34d399" opacity=".9" />
             <text x={b.x1 + fs * 0.3} y={b.y1 - fs * 0.35} fontSize={fs} fontWeight="700" fill="#0f172a">{label}</text>
           </g>
@@ -683,47 +755,23 @@ function CameraTile({ dir, state, feed, stale }) {
   const st = lampStatus(state, dir)
   const info = DIRS[dir]
   const live = !!feed && !stale
-  const down = SAFE[dir] && !live
-  const count = live ? feed.count : state.vehicles[dir]
+  const count = live ? feed.count : (state.vehicles?.[dir] ?? 0)
 
   return (
     <article className="group overflow-hidden rounded-2xl border border-[#232c36] bg-[#141a21]">
       <div className="relative aspect-video overflow-hidden bg-gradient-to-br from-[#10161c] to-[#1b242d]">
-        {/* Sumber gambar: feed JSON > aset statis > kosong */}
         {live && feed.image ? (
           <img src={feed.image} alt={`Camera feed ${dir}`} className="absolute inset-0 h-full w-full object-cover" />
-        ) : !down && (
+        ) : (
           <img
             src={`/assets/cam-${dir.toLowerCase()}.png`}
             alt={`Camera feed ${dir}`}
             className="absolute inset-0 h-full w-full object-cover opacity-50 transition duration-1000 group-hover:scale-105"
           />
         )}
-
-        {!live && (
-          <div className="absolute inset-0 opacity-30 [background-image:linear-gradient(#2a3541_1px,transparent_1px),linear-gradient(90deg,#2a3541_1px,transparent_1px)] [background-size:32px_32px]" />
-        )}
-
-        {/* Bounding box: real dari JSON, atau mock jika belum ada feed */}
-        {live
-          ? <BoxOverlay feed={feed} />
-          : !down && BOXES.slice(0, Math.min(count, 4)).map((b, i) => (
-              <div key={i} className={`absolute rounded-sm border-2 border-emerald-400/80 ${b}`}>
-                <span className="absolute -top-5 left-0 rounded bg-emerald-400/90 px-1 text-[10px] font-bold text-slate-900">car 0.9{i + 1}</span>
-              </div>
-            ))}
-
-        {down && (
-          <div className="absolute inset-0 flex items-center justify-center">
-            <div className="text-center text-amber-300">
-              <WifiOff className="mx-auto mb-2" size={30} />
-              <p className="text-sm font-semibold">No signal, last frame 00:42 ago</p>
-            </div>
-          </div>
-        )}
-
-        <span className={`absolute left-3 top-3 flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-bold shadow ${down ? 'bg-amber-500/90 text-slate-900' : 'bg-rose-600 text-white'}`}>
-          <span className={`h-1.5 w-1.5 rounded-full bg-current ${down ? '' : 'animate-pulse'}`} />{down ? 'OFFLINE' : 'LIVE'}
+        {live && <BoxOverlay feed={feed} />}
+        <span className="absolute left-3 top-3 flex items-center gap-1.5 rounded-md bg-rose-600 px-2 py-0.5 text-xs font-bold text-white shadow">
+          <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-current" />LIVE
         </span>
         <span className="absolute right-3 top-3 rounded bg-black/40 px-1.5 py-0.5 text-xs tabular-nums text-slate-200 backdrop-blur-sm">
           {state.clock}
@@ -732,44 +780,34 @@ function CameraTile({ dir, state, feed, stale }) {
 
       <div className="space-y-3 p-4">
         <div className="flex items-center justify-between">
-          <h3 className="font-display text-xl font-bold text-slate-100">{info.name} <span className="text-slate-500">({info.role})</span></h3>
-          <span className={`flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-semibold ${down ? 'bg-amber-500/15 text-amber-300' : 'bg-emerald-500/10 text-emerald-300'}`}>
-            {down ? <WifiOff size={13} /> : <Wifi size={13} />}
-            {down ? 'Timeout - Safe Mode' : dir === 'N' ? 'Sync OK (local)' : info.latency ? `Sync OK, ${info.latency} ms` : 'Sync OK'}
-          </span>
+          <h3 className="font-display text-xl font-bold text-slate-100">{info.name} <span className="text-slate-500">({info.label})</span></h3>
+          <span className="font-mono text-xs text-slate-400">Streams S{info.streams[0]} & S{info.streams[1]}</span>
         </div>
         <p className="flex items-center gap-2 text-sm text-slate-300">
           <Car size={15} className="text-slate-500" />
-          {down
-            ? <>No data <span className="text-slate-500">(last known: {count} vehicles)</span></>
-            : <><b className="tabular-nums">{count}</b> vehicles detected</>}
+          <b className="tabular-nums">{count}</b> vehicles detected
         </p>
-        <p className="flex flex-wrap items-center gap-2 text-sm text-slate-300">
-          Status: <Badge color={st.color} pulse={st.safe}>{st.color}</Badge>
-          {st.note
-            ? <span className="text-slate-500">{st.note}</span>
-            : <span>Duration: <b className="tabular-nums">{st.dur}s</b>{st.left ? <span className="text-slate-500"> ({st.left}s left)</span> : <span className="text-slate-500"> until green</span>}</span>}
-        </p>
+        <div className="flex flex-wrap items-center gap-3 text-sm text-slate-300">
+          <span>Lurus (S{info.streams[0]}): <Badge color={st.straight}>{st.straight}</Badge></span>
+          <span>Kanan (S{info.streams[1]}): <Badge color={st.right}>{st.right}</Badge></span>
+        </div>
       </div>
     </article>
   )
 }
-function Monitoring({ state, back, feeds, connected, page, onNavigate }) {
+
+function Monitoring({ state, wsConnected, back, feeds }) {
   return (
     <>
       <Header
         state={state}
-        page={page}
-        onNavigate={onNavigate}
+        wsConnected={wsConnected}
         right={
           <button onClick={back} className="flex items-center gap-2 rounded-lg border border-[#2b3540] bg-[#141a21] px-3 py-2 text-sm font-semibold text-slate-200 transition hover:bg-[#1b232c] focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400">
             <ArrowLeft size={16} />Back to dashboard
           </button>
         }
       />
-      <p className={`mb-3 text-xs ${connected ? 'text-emerald-400' : 'text-slate-500'}`}>
-        Camera feed: {connected ? 'connected' : `waiting for ${WS_URL}`}
-      </p>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         {Object.keys(DIRS).map((d) => {
           const feed = feeds[d]
@@ -782,10 +820,20 @@ function Monitoring({ state, back, feeds, connected, page, onNavigate }) {
 }
 
 export default function App() {
-  const [state, dispatch] = useReducer(reducer, undefined, init)
+  const [local, dispatch] = useReducer(reducer, undefined, init)
   const [page, setPage] = useState('dashboard')
   const [layout, setLayout] = useState('intersection')
-  const { feeds, connected } = useCameraFeeds()
+  const { feeds, connected, remote, send } = useBridge()
+
+  const live = connected && remote
+  const state = live ? { ...local, ...remote } : local
+  const act = (a) => {
+    if (live) {
+      send(a)
+    } else {
+      dispatch(a)
+    }
+  }
 
   useEffect(() => {
     const id = setInterval(() => dispatch({ type: 'tick' }), 1000)
@@ -795,14 +843,10 @@ export default function App() {
   return (
     <div className="min-h-screen bg-[#0c1116] p-4 font-sans text-slate-200 md:p-8">
       <div className="mx-auto max-w-[1400px]">
-        {page === 'dashboard' && (
-          <Dashboard state={state} dispatch={dispatch} open={() => setPage('monitor')} layout={layout} setLayout={setLayout} page={page} onNavigate={setPage} />
-        )}
-        {page === 'monitor' && (
-          <Monitoring state={state} back={() => setPage('dashboard')} feeds={feeds} connected={connected} page={page} onNavigate={setPage} />
-        )}
-        {page === 'config' && (
-          <ConfigEditor state={state} page={page} onNavigate={setPage} />
+        {page === 'dashboard' ? (
+          <Dashboard state={state} wsConnected={connected} dispatch={act} open={() => setPage('monitor')} layout={layout} setLayout={setLayout} />
+        ) : (
+          <Monitoring state={state} wsConnected={connected} back={() => setPage('dashboard')} feeds={feeds} />
         )}
       </div>
     </div>

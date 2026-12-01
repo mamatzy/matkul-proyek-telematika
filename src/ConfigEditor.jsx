@@ -5,8 +5,8 @@ import {
 } from 'lucide-react'
 import {
   adjacentPort, buildStructuralSignature, clearanceSeconds, computeMaximalSafeSets,
-  ensurePairConsistency, extractActiveMatrix, isIntercardinal, isSetSafe, normalizeConfig, padMatrix,
-  portLabel, resetDependents, serializeConfig, syncLanes, validateDraft,
+  ensurePairConsistency, isIntercardinal, isSetSafe, normalizeConfig, pairedPartner,
+  serializeConfig, syncLanes, syncPairedLaneCounts, validateDraft,
 } from './configEditorUtils.js'
 
 const STEP_TITLES = [
@@ -106,7 +106,6 @@ function Octagon({ meta, onTogglePort }) {
         fill="none" stroke="#1e293b" strokeWidth="1" />
       {panels.map((panel) => {
         const enabled = meta.ports[panel.p].enabled
-        const si = meta.streamPortMap.indexOf(panel.p)
         const unfolded = panel.type === 'inter' && !!meta.rotatedPorts?.[String(panel.p)]
         const stroke = enabled ? '#6366f1' : '#334155'
         const dim = enabled ? 1 : 0.45
@@ -128,11 +127,8 @@ function Octagon({ meta, onTogglePort }) {
               </>
             )}
             <text x={lx} y={ly} textAnchor="middle" className="pointer-events-none fill-slate-200 font-semibold" style={{ fontSize: 11 }}>
-              P{panel.p} {portLabel(panel.p)}
+              S{panel.p}
             </text>
-            {enabled && si >= 0 && (
-              <text x={lx} y={ly + 12} textAnchor="middle" className="pointer-events-none fill-emerald-400" style={{ fontSize: 10 }}>S{si}</text>
-            )}
           </g>
         )
       })}
@@ -144,7 +140,8 @@ function Octagon({ meta, onTogglePort }) {
 
 function StepLayout({ draft, setDraft, onStructural }) {
   const meta = draft._ui_meta
-  const n = meta.streamPortMap.length
+  const enabledPorts = meta.ports.filter((p) => p.enabled)
+  const n = enabledPorts.length
   const [msg, setMsg] = useState(null)
 
   const applyStructural = (mutate) => {
@@ -165,48 +162,43 @@ function StepLayout({ draft, setDraft, onStructural }) {
     applyStructural((d) => {
       const m = d._ui_meta
       m.ports[p].enabled = !enabled
-      const spm = m.ports.filter((x) => x.enabled).map((x) => x.port)
-      const oldMap = m.streamPortMap
-      const byPort = {}
-      oldMap.forEach((port, i) => { byPort[port] = { stream: d.streams[i], rt: m.rightTurn[i], pp: m.pairedPort[i] } })
-      d.streams = spm.map((port) => byPort[port]?.stream || { lane_count: 1 })
-      m.streamPortMap = spm
-      m.rightTurn = spm.map((port) => !!byPort[port]?.rt)
-      m.pairedPort = spm.map((port) => byPort[port]?.pp ?? null)
-      // if an unfolded port lost its pair, clear unfold
-      spm.forEach((port, i) => {
-        if (m.rightTurn[i] && m.pairedPort[i] != null && !spm.includes(m.pairedPort[i])) {
-          m.rightTurn[i] = false
-          m.pairedPort[i] = null
-          if (m.rotatedPorts) m.rotatedPorts[String(port)] = false
-        }
+      d.streams = Array.from({ length: 8 }, (_, i) => {
+        const e = m.ports[i]?.enabled
+        const cur = d.streams?.[i]
+        if (!e) return { lane_count: 0 }
+        if (!cur || cur.lane_count < 1) return { lane_count: 1 }
+        return cur
       })
+      if (!m.ports[p].enabled) {
+        m.rightTurn[p] = false
+        m.pairedPort[p] = null
+        if (m.rotatedPorts) m.rotatedPorts[String(p)] = false
+      }
       ensurePairConsistency(m)
       d.lanes = syncLanes(m)
-      d = resetDependents(d)
+      d = syncPairedLaneCounts(d)
       return d
     })
   }
 
   const toggleRotatePort = (p) => {
     if (!isIntercardinal(p)) return
-    const si = meta.streamPortMap.indexOf(p)
+    if (!meta.ports[p]?.enabled) { setMsg('Aktifkan stream ini terlebih dahulu.'); return }
     const nextPort = adjacentPort(p)
-    const nextActive = meta.streamPortMap.includes(nextPort)
+    const nextActive = meta.ports[nextPort]?.enabled
     const willUnfold = !meta.rotatedPorts?.[String(p)]
-    if (si < 0) { setMsg('Aktifkan port ini terlebih dahulu.'); return }
-    if (willUnfold && !nextActive) { setMsg(`Unfold butuh lampu setelahnya (Port ${nextPort}) aktif agar bisa dipasangkan.`); return }
+    if (willUnfold && !nextActive) { setMsg(`Unfold butuh stream setelahnya (S${nextPort}) aktif agar bisa dipasangkan.`); return }
     setMsg(null)
     applyStructural((d) => {
       const m = d._ui_meta
       const rp = { ...(m.rotatedPorts || {}) }
       rp[String(p)] = willUnfold
       m.rotatedPorts = rp
-      m.rightTurn[si] = willUnfold
-      m.pairedPort[si] = willUnfold ? nextPort : null
+      m.rightTurn[p] = willUnfold
+      m.pairedPort[p] = willUnfold ? nextPort : null
       ensurePairConsistency(m)
       d.lanes = syncLanes(m)
-      d = resetDependents(d)
+      d = syncPairedLaneCounts(d)
       return d
     })
   }
@@ -216,14 +208,14 @@ function StepLayout({ draft, setDraft, onStructural }) {
     setDraft((d) => {
       const nd = structuredClone(d)
       nd.streams[si].lane_count = v
-      return nd
+      return syncPairedLaneCounts(nd)
     })
   }
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
-        <span className="text-sm text-slate-400">Aktif: <b className="text-slate-200">{n}</b>/8 (min 2). Klik batang panel untuk aktif/nonaktif. Port interkardinal (P1,P3,P5,P7) dapat diluruskan (unfold) dari kartu.</span>
+        <span className="text-sm text-slate-400">Aktif: <b className="text-slate-200">{n}</b>/8 (min 2). Klik batang panel untuk aktif/nonaktif. Stream interkardinal (S1,S3,S5,S7) dapat diluruskan (unfold) dari kartu.</span>
       </div>
       {msg && <Banner kind="warn"><AlertTriangle size={16} className="mt-0.5 shrink-0" />{msg}</Banner>}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -232,22 +224,22 @@ function StepLayout({ draft, setDraft, onStructural }) {
           <Octagon meta={meta} onTogglePort={togglePort} />
         </div>
         <div className="space-y-2">
-          {meta.streamPortMap.map((port, si) => {
+          {enabledPorts.map(({ port }) => {
             const inter = isIntercardinal(port)
             const unfolded = inter && !!meta.rotatedPorts?.[String(port)]
             return (
               <div key={port} className="rounded-xl border border-[#232c36] bg-[#10161c] p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <p className="font-semibold text-slate-200">Stream S{si} <span className="text-slate-500">(Port {port} {portLabel(port)})</span></p>
-                    {meta.pairedPort[si] != null && <p className="text-xs text-sky-400">Dipasangkan → Port {meta.pairedPort[si]}</p>}
+                    <p className="font-semibold text-slate-200">Stream S{port}</p>
+                    {pairedPartner(meta, port) != null && <p className="text-xs text-sky-400">Dipasangkan → S{pairedPartner(meta, port)}</p>}
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-xs text-slate-400">Lajur</span>
                     <div className="flex items-center gap-1">
-                      <button onClick={() => setLanesCount(si, (draft.streams[si]?.lane_count || 1) - 1)} className="h-7 w-7 rounded bg-[#232c36] text-slate-200">-</button>
-                      <span className="w-6 text-center text-sm font-semibold">{draft.streams[si]?.lane_count || 1}</span>
-                      <button onClick={() => setLanesCount(si, (draft.streams[si]?.lane_count || 1) + 1)} className="h-7 w-7 rounded bg-[#232c36] text-slate-200">+</button>
+                      <button onClick={() => setLanesCount(port, (draft.streams[port]?.lane_count || 1) - 1)} className="h-7 w-7 rounded bg-[#232c36] text-slate-200">-</button>
+                      <span className="w-6 text-center text-sm font-semibold">{draft.streams[port]?.lane_count || 1}</span>
+                      <button onClick={() => setLanesCount(port, (draft.streams[port]?.lane_count || 1) + 1)} className="h-7 w-7 rounded bg-[#232c36] text-slate-200">+</button>
                     </div>
                     {inter && (
                       <button onClick={() => toggleRotatePort(port)} title="Luruskan / Unfold (+45°)"
@@ -269,20 +261,21 @@ function StepLayout({ draft, setDraft, onStructural }) {
 
 /* ───────── Step 2: Conflict Matrix ───────── */
 function StepConflictMatrix({ draft, setDraft, onEdited }) {
-  const n = draft.streams.length
-  const active = useMemo(() => extractActiveMatrix(draft.conflict_matrix, n), [draft.conflict_matrix, n])
+  const meta = draft._ui_meta
+  const enabledPorts = meta.ports.filter((p) => p.enabled)
+  const activeIds = enabledPorts.map((p) => p.port)
+  const n = activeIds.length
   const [reviewState, setReviewState] = useState({ n, set: new Set() })
   const [hover, setHover] = useState(null)
   const reviewed = reviewState.n === n ? reviewState.set : new Set()
 
   const togglePair = (i, j) => {
-    if (i === j || i >= n || j >= n) return
+    if (i === j || !activeIds.includes(i) || !activeIds.includes(j)) return
     setDraft((d) => {
       const nd = structuredClone(d)
-      const a = extractActiveMatrix(nd.conflict_matrix, n)
-      a[i][j] = a[i][j] ? 0 : 1
-      a[j][i] = a[i][j]
-      nd.conflict_matrix = padMatrix(n, a)
+      const v = nd.conflict_matrix[i]?.[j] ? 0 : 1
+      nd.conflict_matrix[i][j] = v
+      nd.conflict_matrix[j][i] = v
       return nd
     })
     onEdited?.()
@@ -294,11 +287,11 @@ function StepConflictMatrix({ draft, setDraft, onEdited }) {
   }
 
   const pairs = []
-  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) pairs.push([i, j])
+  for (let i = 0; i < 8; i++) for (let j = i + 1; j < 8; j++) pairs.push([i, j])
   const unreviewed = pairs.filter(([i, j]) => !reviewed.has(`${i}-${j}`))
-  const maximal = useMemo(() => computeMaximalSafeSets(active), [active])
+  const maximal = useMemo(() => computeMaximalSafeSets(draft.conflict_matrix, activeIds), [draft.conflict_matrix, activeIds])
   const inAny = new Set(maximal.flat())
-  const isolated = Array.from({ length: n }, (_, i) => i).filter((i) => n >= 2 && !inAny.has(i))
+  const isolated = activeIds.filter((i) => n >= 2 && !inAny.has(i))
 
   const isHoverCell = (i, j) => hover && ((hover.i === i && hover.j === j) || (hover.i === j && hover.j === i))
   const hoverRow = hover ? hover.i : null
@@ -320,18 +313,18 @@ function StepConflictMatrix({ draft, setDraft, onEdited }) {
             <tr>
               <th className="sticky left-0 z-10 bg-[#10161c] px-2 py-2 text-slate-500">m\n</th>
               {Array.from({ length: 8 }, (_, j) => (
-                <th key={j} className={`px-2 py-2 font-semibold ${j >= n ? 'bg-[#0c1116] text-slate-600' : headHl(j, 'col') ? 'bg-sky-500/20 text-sky-200' : 'bg-[#10161c] text-slate-300'}`}>S{j}</th>
+                <th key={j} className={`px-2 py-2 font-semibold ${!activeIds.includes(j) ? 'bg-[#0c1116] text-slate-600' : headHl(j, 'col') ? 'bg-sky-500/20 text-sky-200' : 'bg-[#10161c] text-slate-300'}`}>S{j}</th>
               ))}
             </tr>
           </thead>
           <tbody>
             {Array.from({ length: 8 }, (_, i) => (
               <tr key={i}>
-                <th className={`sticky left-0 z-10 px-2 py-2 font-semibold ${i >= n ? 'bg-[#0c1116] text-slate-600' : headHl(i, 'row') ? 'bg-sky-500/20 text-sky-200' : 'bg-[#10161c] text-slate-300'}`}>S{i}</th>
+                <th className={`sticky left-0 z-10 px-2 py-2 font-semibold ${!activeIds.includes(i) ? 'bg-[#0c1116] text-slate-600' : headHl(i, 'row') ? 'bg-sky-500/20 text-sky-200' : 'bg-[#10161c] text-slate-300'}`}>S{i}</th>
                 {Array.from({ length: 8 }, (_, j) => {
-                  const inactive = i >= n || j >= n
+                  const inactive = !activeIds.includes(i) || !activeIds.includes(j)
                   const diag = i === j
-                  const val = inactive ? (diag ? 0 : 1) : (active[i]?.[j] ? 1 : 0)
+                  const val = diag ? 0 : (inactive ? 1 : (draft.conflict_matrix[i]?.[j] ? 1 : 0))
                   const hl = isHoverCell(i, j)
                   const locked = inactive || diag
                   const cls = inactive
@@ -363,13 +356,14 @@ function StepConflictMatrix({ draft, setDraft, onEdited }) {
 
 /* ───────── Step 3: Fallback Sequence ───────── */
 function StepFallbackSequence({ draft, setDraft, onEdited }) {
-  const n = draft.streams.length
-  const active = useMemo(() => extractActiveMatrix(draft.conflict_matrix, n), [draft.conflict_matrix, n])
-  const maximal = useMemo(() => computeMaximalSafeSets(active), [active])
+  const meta = draft._ui_meta
+  const enabledPorts = meta.ports.filter((p) => p.enabled)
+  const activeIds = enabledPorts.map((p) => p.port)
+  const maximal = useMemo(() => computeMaximalSafeSets(draft.conflict_matrix, activeIds), [draft.conflict_matrix, activeIds])
   const phases = draft.fallback_sequence || []
 
   const addPhase = (set) => {
-    if (!isSetSafe(active, set)) return
+    if (!isSetSafe(draft.conflict_matrix, set)) return
     onEdited?.()
     setDraft((d) => ({ ...d, fallback_sequence: [...d.fallback_sequence, { active_streams: [...set], duration_s: 30 }] }))
   }
@@ -391,7 +385,7 @@ function StepFallbackSequence({ draft, setDraft, onEdited }) {
   }) }
 
   const covered = new Set(phases.flatMap((p) => p.active_streams || []))
-  const missing = Array.from({ length: n }, (_, i) => i).filter((i) => !covered.has(i))
+  const missing = activeIds.filter((i) => !covered.has(i))
 
   return (
     <div className="space-y-4">
@@ -414,7 +408,7 @@ function StepFallbackSequence({ draft, setDraft, onEdited }) {
       <div className="space-y-2">
         <p className="text-sm font-semibold text-slate-300">Timeline fase (urutan)</p>
         {phases.map((ph, idx) => {
-          const safe = isSetSafe(active, ph.active_streams || [])
+          const safe = isSetSafe(draft.conflict_matrix, ph.active_streams || [])
           return (
             <div key={idx} className={`flex flex-wrap items-center gap-2 rounded-lg border p-3 ${safe ? 'border-[#232c36] bg-[#10161c]' : 'border-rose-500/40 bg-rose-500/10'}`}>
               <span className="font-semibold text-slate-200">Fase {idx + 1}</span>
@@ -692,13 +686,15 @@ export default function ConfigEditor({ state, page, onNavigate, onConfigSaved })
   const stepWarnings = useMemo(() => {
     const w = [false, false, false, false]
     if (!draft) return w
-    const n = draft.streams.length
-    const active = extractActiveMatrix(draft.conflict_matrix, n)
-    const maximal = computeMaximalSafeSets(active)
+    const meta = draft._ui_meta
+    const enabledPorts = meta.ports.filter((p) => p.enabled)
+    const activeIds = enabledPorts.map((p) => p.port)
+    const n = activeIds.length
+    const maximal = computeMaximalSafeSets(draft.conflict_matrix, activeIds)
     const inAny = new Set(maximal.flat())
-    if (n >= 2 && Array.from({ length: n }, (_, i) => i).some((i) => !inAny.has(i))) w[1] = true
+    if (n >= 2 && activeIds.some((i) => !inAny.has(i))) w[1] = true
     const covered = new Set((draft.fallback_sequence || []).flatMap((p) => p.active_streams || []))
-    if (Array.from({ length: n }, (_, i) => i).some((i) => !covered.has(i)) && n >= 2) w[2] = true
+    if (activeIds.some((i) => !covered.has(i)) && n >= 2) w[2] = true
     return w
   }, [draft])
 

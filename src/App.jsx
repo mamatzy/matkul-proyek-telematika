@@ -41,7 +41,7 @@ function deriveState(status, _config) {
     clearance_remaining_sec = 0,
     streams = [],
     health = {},
-    logs = []
+    logs = [],
   } = status || {}
 
   const isPreemption = master_state === 'PREEMPTION'
@@ -51,12 +51,32 @@ function deriveState(status, _config) {
 
   const signals = {}
   const vehicles = {}
-  Object.keys(DIRS).forEach((dir) => {
-    const sid = DIR_TO_STREAM[dir]
+  const streamSignals = {}
+  const streamVehicles = {}
+
+  // Use config.lanes if available, otherwise fall back to streams array
+  const activeStreamIds = _config && _config.lanes
+    ? _config.lanes.flatMap((lane) => lane.streams || []).filter((s) => s != null)
+    : Object.keys(DIRS).map((dir) => DIR_TO_STREAM[dir]).filter((sid) => streams[sid] != null)
+
+  activeStreamIds.forEach((sid) => {
+    const dir = Object.keys(DIR_TO_STREAM).find((k) => DIR_TO_STREAM[k] === sid) || 'N'
     const s = streams[sid]
-    signals[dir] = { straight: s?.color ?? 'RED', right: s?.color ?? 'RED' }
-    vehicles[dir] = s?.queue ?? 0
+    const color = s?.color ?? 'RED'
+    const queue = s?.queue ?? 0
+    signals[dir] = { straight: color, right: color }
+    vehicles[dir] = queue
+    streamSignals[sid] = color
+    streamVehicles[sid] = queue
   })
+
+  // Fill in any missing stream IDs from config
+  for (let sid = 0; sid < 8; sid++) {
+    if (streamSignals[sid] === undefined) {
+      streamSignals[sid] = 'RED'
+      streamVehicles[sid] = 0
+    }
+  }
 
   let greenIdx = 0
   ORDER.forEach((dir, i) => {
@@ -78,6 +98,8 @@ function deriveState(status, _config) {
     esp32_online: health.esp32_online ?? false,
     signals,
     vehicles,
+    streamSignals,
+    streamVehicles,
     idx: greenIdx,
     total: 30,
     left,
@@ -180,47 +202,243 @@ const Meter = ({ value, max = 100, warn = 70 }) => (
 
 /* ───────────── dashboard cards ───────────── */
 
-function IntersectionDiagram({ state }) {
-  const cars = {
-    N: { x: 128, y: 88, dx: 0, dy: -15, w: 10, h: 12 },
-    S: { x: 182, y: 220, dx: 0, dy: 15, w: 10, h: 12 },
-    E: { x: 222, y: 128, dx: 15, dy: 0, w: 12, h: 10 },
-    W: { x: 76, y: 182, dx: -15, dy: 0, w: 12, h: 10 },
+function IntersectionDiagram({ state, config }) {
+  const streamSignals = state.streamSignals || {}
+  const streamVehicles = state.streamVehicles || {}
+
+  // Parse config.lanes to determine active streams, lane counts, paired state
+  const lanes = config && config.lanes ? config.lanes : []
+  const activeStreamIds = new Set()
+  const laneCounts = {}
+  const streamToArm = {}
+  const armSignals = {} // sid -> {arm, isOdd, isPaired, isUnfolded}
+
+  // Arm order: top(7,0), right(1,2), bottom(3,4), left(5,6)
+  const armOrder = [
+    { id: 'top', streams: [7, 0], label: 'North' },
+    { id: 'right', streams: [1, 2], label: 'East' },
+    { id: 'bottom', streams: [3, 4], label: 'South' },
+    { id: 'left', streams: [5, 6], label: 'West' },
+  ]
+
+  // Build stream -> lane_count mapping and active streams set
+  lanes.forEach((lane, idx) => {
+    const laneStreams = lane.streams || []
+    const lc = lane.lane_count || 1
+    laneStreams.forEach((sid) => {
+      if (Number.isInteger(sid) && sid >= 0 && sid < 8) {
+        activeStreamIds.add(sid)
+        laneCounts[sid] = lc
+        streamToArm[sid] = armOrder[idx]
+      }
+    })
+  })
+
+// Determine paired/unfolded state from rotatedPorts (infer from config or use defaults)
+  const rotatedPorts = config && config._ui_meta && config._ui_meta.rotatedPorts
+    ? config._ui_meta.rotatedPorts
+    : { '1': false, '3': false, '5': false, '7': false }
+
+// For each active stream, determine if it's in a paired arm and whether it's unfolded
+  activeStreamIds.forEach((sid) => {
+    const arm = streamToArm[sid]
+    if (!arm) return
+
+    const [odd, even] = arm.streams
+    const isOdd = sid % 2 === 1
+    const partner = isOdd ? even : odd
+    const partnerEnabled = activeStreamIds.has(partner)
+    const isPaired = partnerEnabled && rotatedPorts[String(sid)]
+    const isUnfolded = partnerEnabled && !rotatedPorts[String(sid)]
+
+    armSignals[sid] = { arm: arm.id, sid, isOdd, isPaired, isUnfolded, partner }
+  })
+
+  // Compute arm active: has any active stream
+  const armActive = armOrder.map((arm) => ({
+    id: arm.id,
+    active: arm.streams.some((sid) => activeStreamIds.has(sid)),
+  }))
+
+  // Lane divider height based on lane_count
+  const getLaneDividerHeight = (lc) => {
+    if (lc >= 3) return 80
+    if (lc >= 2) return 72
+    return 64
   }
-  const heads = { N: [104, 104], E: [216, 104], S: [216, 216], W: [104, 216] }
-  const labels = { N: [160, 16], E: [308, 164], S: [160, 316], W: [12, 164] }
+
+  // Get the stop line Y/X position for each arm
+  const armPositions = {
+    top: { x: 160 - 60, y: 0, dx: 0, dy: 1, widthDir: 1 },   // top arm goes down
+    right: { x: 320, y: 160 - 60, dx: -1, dy: 0, widthDir: 1 }, // right arm goes left
+    bottom: { x: 160 - 60, y: 320, dx: 0, dy: -1, widthDir: 1 }, // bottom arm goes up
+    left: { x: 0, y: 160 - 60, dx: 1, dy: 0, widthDir: 1 }, // left arm goes right
+  }
+
+  // Diagonal positions for standalone odd streams (45°, 135°, 225°, 315°)
+  const diagonalPositions = {
+    '1': { x: 280, y: 60 },     // S1 at 45° (NE)
+    '3': { x: 280, y: 260 },     // S3 at 135° (SE)
+    '5': { x: 40, y: 260 },      // S5 at 225° (SW)
+    '7': { x: 40, y: 60 },       // S7 at 315° (NW)
+  }
 
   return (
     <svg viewBox="0 0 320 320" className="mx-auto w-full max-w-[380px]" role="img" aria-label="Intersection diagram">
-      <rect x="0" y="120" width="320" height="80" fill="#1e262f" />
-      <rect x="120" y="0" width="80" height="320" fill="#1e262f" />
-      <g stroke="#3a4655" strokeWidth="2" strokeDasharray="10 8">
-        <line x1="0" y1="160" x2="120" y2="160" /><line x1="200" y1="160" x2="320" y2="160" />
-        <line x1="160" y1="0" x2="160" y2="120" /><line x1="160" y1="200" x2="160" y2="320" />
-      </g>
-      <g stroke="#e2e8f0" strokeWidth="3" opacity=".7">
-        <line x1="122" y1="118" x2="158" y2="118" /><line x1="162" y1="202" x2="198" y2="202" />
-        <line x1="202" y1="122" x2="202" y2="158" /><line x1="118" y1="162" x2="118" y2="198" />
-      </g>
-      {Object.keys(DIRS).map((d) => {
-        const st = lampStatus(state, d)
-        const c = cars[d]
-        const [hx, hy] = heads[d]
-        const [lx, ly] = labels[d]
-        const n = Math.min(state.vehicles[d], 5)
+      {/* Road segments */}
+      {armActive.map((arm) => {
+        const active = arm.active
+        if (!active) return null
+        const pos = armPositions[arm.id]
+        const lc = laneCounts[arm.streams[0]] || 1 // get lane count from first stream
+        const dividerHeight = getLaneDividerHeight(lc)
+
         return (
-          <g key={d}>
-            {Array.from({ length: n }).map((_, i) => (
-              <rect key={i} x={c.x + c.dx * i} y={c.y + c.dy * i} width={c.w} height={c.h} rx="2" fill="#64748b" />
-            ))}
-            <g className={st.safe ? 'animate-pulse' : ''}>
-              <circle cx={hx} cy={hy} r="12" fill={TONE[st.color].hex} opacity=".22" />
-              <circle cx={hx} cy={hy} r="6" fill={TONE[st.color].hex} />
+          <g key={arm.id} className="cursor-pointer">
+            {/* Road segment rectangle */}
+            <rect
+              x={pos.x} y={pos.y} width={120} height={dividerHeight}
+              fill="#1e262f"
+              opacity={active ? 1 : 0.3}
+              className="cursor-pointer"
+            />
+            {/* Dashed centerline from outer edge to stop line */}
+            <g stroke="#3a4655" strokeWidth="2" strokeDasharray="10 8">
+              <line
+                x1={pos.x + (pos.widthDir * 60)} y1={pos.y + (pos.dy * dividerHeight / 2)}
+                x2={pos.x + (pos.widthDir * 120)} y2={pos.y + (pos.dy * dividerHeight / 2)}
+              />
             </g>
-            <text x={lx} y={ly} textAnchor="middle" dominantBaseline="middle" className="fill-slate-400 text-[13px] font-semibold">{d}</text>
           </g>
         )
       })}
+
+ {/* Signal placement per arm */}
+      {armOrder.map((arm) => {
+        const armSignalsInArm = arm.streams.map((sid) => armSignals[sid]).filter((s) => s && activeStreamIds.has(s.sid))
+        if (armSignalsInArm.length === 0) return null
+
+        const pos = armPositions[arm.id]
+        const lc = laneCounts[arm.streams[0]] || 1
+        const dividerHeight = getLaneDividerHeight(lc)
+
+        // Check if this is a paired arm (both streams have isPaired=true)
+        const isPairedArm = armSignalsInArm.length === 2 &&
+          armSignalsInArm.every((s) => s.isPaired)
+
+        if (isPairedArm) {
+          // Paired arm: two circles side-by-side at arm's slot positions
+          const oddSignal = armSignalsInArm.find((s) => s.isOdd)
+          const evenSignal = armSignalsInArm.find((s) => !s.isOdd)
+
+          if (oddSignal && evenSignal) {
+            const oddX = pos.x + 40 + (oddSignal.isOdd ? -20 : 20)
+            const evenX = pos.x + 40 + (oddSignal.isOdd ? 20 : -20)
+            const yPos = pos.y + dividerHeight + 20
+
+            return (
+              <g key={arm.id} className="flex items-center justify-center">
+                <circle
+                  cx={oddX} cy={yPos} r={6} fill={TONE[streamSignals[oddSignal.sid]?.hex || '#34d399']}
+                />
+                <circle
+                  cx={evenX} cy={yPos} r={6} fill={TONE[streamSignals[evenSignal.sid]?.hex || '#34d399']}
+                />
+                <text x={oddX} y={yPos + 16} textAnchor="middle" dominantBaseline="middle" className="fill-slate-200 text-[10px] font-semibold">S{oddSignal.sid}</text>
+                <text x={evenX} y={yPos + 16} textAnchor="middle" dominantBaseline="middle" className="fill-slate-200 text-[10px] font-semibold">S{evenSignal.sid}</text>
+              </g>
+            )
+          }
+        }
+
+        // Standalone rendering: each stream in the arm
+        return arm.streams.map((sid) => {
+          const signal = armSignals[sid]
+          if (!signal || !activeStreamIds.has(sid)) return null
+
+          // If odd stream and not paired (diagonal), render at diagonal position
+          if (signal.isOdd && !signal.isPaired) {
+            const dp = diagonalPositions[String(sid)]
+            if (!dp) return null
+            const lc = laneCounts[sid] || 1
+            const dividerHeight = getLaneDividerHeight(lc)
+            return (
+              <g key={sid + '-diagonal'} className="flex items-center justify-center">
+                <circle cx={dp.x} cy={dp.y} r={6} fill={TONE[streamSignals[sid]?.hex || '#34d399']} />
+                <text x={dp.x} y={dp.y + 16} textAnchor="middle" dominantBaseline="middle" className="fill-slate-200 text-[10px] font-semibold">S{sid}</text>
+              </g>
+            )
+          }
+
+          // Even stream or paired odd: render centered on cardinal arm
+          const centerX = pos.x + 60
+          const yPos = pos.y + dividerHeight + 20
+
+          return (
+            <g key={sid} className="flex items-center justify-center">
+              <circle cx={centerX} cy={yPos} r={6} fill={TONE[streamSignals[sid]?.hex || '#34d399']} />
+              <text x={centerX} y={yPos + 16} textAnchor="middle" dominantBaseline="middle" className="fill-slate-200 text-[10px] font-semibold">S{sid}</text>
+            </g>
+          )
+        })
+        return null
+      })}
+
+      {/* Standalone odd streams not in any arm's signal (diagonal only) */}
+      {Object.keys(diagonalPositions).map((sid) => {
+        const sidNum = Number(sid)
+        if (!activeStreamIds.has(sidNum)) return null
+        const signal = armSignals[sidNum]
+        if (!signal || signal.isPaired) return null
+        const dp = diagonalPositions[sid]
+        if (!dp) return null
+        const lc = laneCounts[sidNum] || 1
+        const dividerHeight = getLaneDividerHeight(lc)
+        return (
+          <g key={`diagonal-${sid}`} className="flex items-center justify-center">
+            <circle cx={dp.x} cy={dp.y} r={6} fill={TONE[streamSignals[sidNum]?.hex || '#34d399']} />
+            <text x={dp.x} y={dp.y + 16} textAnchor="middle" dominantBaseline="middle" className="fill-slate-200 text-[10px] font-semibold">S{sidNum}</text>
+          </g>
+        )
+      })}
+
+      {/* Cars/queue per active stream */}
+      {Array.from(activeStreamIds).map((sid) => {
+        const arm = streamToArm[sid]
+        if (!arm) return null
+        const vehicleCount = Math.min((streamVehicles[sid] || 0), 5)
+        const pos = armPositions[arm.id]
+        const lc = laneCounts[sid] || 1
+        const dividerHeight = getLaneDividerHeight(lc)
+
+        if (vehicleCount <= 0) return null
+
+        const goingOutward = pos.dy === 1 ? pos.y + dividerHeight + 20 : // going down
+                             pos.dy === -1 ? pos.y - 20 : // going up
+                             pos.dx === 1 ? pos.x + 120 + 20 : // going right
+                             pos.x - 20 // going left
+
+        return (
+          <g key={sid} className="flex items-center justify-center">
+            {Array.from({ length: vehicleCount }).map((_, i) => (
+              <rect
+                key={i}
+                x={goingOutward + (pos.dx * i * 4)}
+                y={pos.y + (pos.dy * dividerHeight / 2) - 6}
+                width={8}
+                height={12}
+                rx="2"
+                fill="#64748b"
+              />
+            ))}
+            <text x={goingOutward} y={pos.y - 10} textAnchor="middle" dominantBaseline="middle" className="fill-slate-200 text-[10px] font-semibold">S{sid}</text>
+          </g>
+        )
+      })}
+
+      {/* Center node */}
+      <circle cx={180} cy={180} r="16" fill="#0c1116" stroke="#232c36" />
+      <text x={180} y={184} textAnchor="middle" className="fill-slate-500" style={{ fontSize: 9 }}>NODE</text>
     </svg>
   )
 }
@@ -266,7 +484,8 @@ function ConstructionDiagram({ state }) {
 
 function PhaseCard({ state }) {
   const dir = ORDER[state.idx]
-  const next = DIRS[ORDER[(state.idx + 1) % ORDER.length]].name
+  const sid = DIR_TO_STREAM[dir]
+  const next = `Stream S${DIR_TO_STREAM[ORDER[(state.idx + 1) % ORDER.length]]}`
   const elapsed = ((state.total - state.left) / state.total) * 100
   if (state.emergency)
     return (
@@ -286,7 +505,7 @@ function PhaseCard({ state }) {
     <Card title="Current active phase" icon={Timer} right={<Badge color={state.left <= 3 ? 'YELLOW' : 'GREEN'}>{state.left <= 3 ? 'YELLOW' : 'GREEN'}</Badge>}>
       <div className="flex items-end justify-between gap-4">
         <div>
-          <p className="font-display text-4xl font-bold leading-none text-slate-100">{DIRS[dir].name}</p>
+          <p className="font-display text-4xl font-bold leading-none text-slate-100">Stream S{sid}</p>
           <p className="mt-2 text-sm text-slate-400">Next: {next}</p>
         </div>
         <p className={`font-display text-7xl font-bold leading-none tabular-nums ${state.left <= 3 ? TONE.YELLOW.text : TONE.GREEN.text}`}>
@@ -336,7 +555,7 @@ function HealthCard({ state }) {
             <li key={d} className="flex items-center justify-between">
               <span className="flex items-center gap-2 text-slate-300">
                 {SAFE[d] ? <WifiOff size={15} className="text-amber-400" /> : <Wifi size={15} className="text-emerald-400" />}
-                {DIRS[d].role} ({d})
+                {DIRS[d].role} Stream S{DIR_TO_STREAM[d]}
               </span>
               {SAFE[d] ? <span className="text-amber-400">Timeout</span> : <span className="tabular-nums text-slate-400">{DIRS[d].latency} ms</span>}
             </li>
@@ -477,7 +696,7 @@ function SignalHead({ color, onPick, disabled, label, icon: Icon }) {
   )
 }
 
-function ManualCard({ state, dispatch }) {
+function ManualCard({ state, dispatch, config }) {
   const [notice, setNotice] = useState(null)
   useEffect(() => {
     if (!notice) return
@@ -488,27 +707,148 @@ function ManualCard({ state, dispatch }) {
   const { manual, emergency } = state
   const editable = manual && !emergency
   const view = (d) => {
-    if (editable) return state.signals[d]
-    const c = lampStatus(state, d).color
-    return { straight: c, right: c }
+    if (editable) return state.streamSignals[d] ?? 'RED'
+    const c = lampStatus(state, DIRS[Object.keys(DIRS).find((k) => DIR_TO_STREAM[k] === d) || 'N']).color
+    return c
   }
 
-  const pick = (dir, set, color) => {
+const pick = (sid, color) => {
     if (color !== 'RED') {
-      for (const d of Object.keys(DIRS)) {
-        for (const { key, label } of SETS) {
-          const other = state.signals[d][key]
-          if (other !== 'RED' && conflicts([dir, set], [d, key])) {
-            const mine = SETS.find((x) => x.key === set).label
-            setNotice(`Ditolak: ${NAMA[dir]} ${mine} tidak bisa ${WARNA[color]} karena ${NAMA[d]} ${label} masih ${WARNA[other]}. Merahkan dulu lampu yang bentrok.`)
-            return
-          }
-        }
+      // Conflict check: reject if any other active stream has conflict_matrix[sid][otherSid] === 1
+      const hasConflict = Array.from({ length: 8 }, (_, i) => i).some((otherSid) => {
+        if (otherSid === sid) return false
+        const matrix = config?.conflict_matrix || []
+        return matrix[sid] && matrix[sid][otherSid] === 1
+      })
+      if (hasConflict) {
+        setNotice(`Ditolak: Stream S${sid} tidak bisa ${color.toLowerCase()} karena ada bentrok`)
+        return
       }
     }
     setNotice(null)
-    dispatch({ type: 'manual-set', dir, set, color })
+    dispatch({ type: 'manual-set', sid, color })
   }
+
+  // Build sub-cards from config.lanes
+  const lanes = config && config.lanes ? config.lanes : []
+  const defaultActiveIds = [0, 2, 4, 6] // fallback when config missing
+
+  const subCards = lanes.length > 0
+    ? lanes.map((lane, li) => {
+        const laneStreams = lane.streams || []
+        const lc = lane.lane_count || 1
+        const isPaired = laneStreams.length === 2
+
+        if (laneStreams.length === 0) return null
+
+        const title = laneStreams.length === 2
+          ? `Stream S${laneStreams[0]} & S${laneStreams[1]}`
+          : `Stream S${laneStreams[0]}`
+
+        const streamElements = laneStreams.map((sid) => {
+          const isEnabled = config && config._ui_meta && config._ui_meta.ports
+            ? config._ui_meta.ports[sid]?.enabled !== false
+            : true
+
+          if (!isEnabled) {
+            // Dimmed housing for disabled stream
+            return (
+              <div
+                key={sid}
+                className="rounded-xl border border-[#232c36] bg-[#10161c] p-4 opacity-40"
+                style={{ pointerEvents: 'none' }}
+              >
+                <div className="flex flex-col items-center gap-3">
+                  <span className="text-xs text-slate-500 font-medium">S{sid} <span className="text-rose-400 font-bold">Nonaktif</span></span>
+                  <div className="flex flex-row gap-1 w-16 h-14 rounded-xl border border-[#232c36] bg-[#0c1116]">
+                    <span className="h-4 w-4 rounded-full bg-[#1a222b]" />
+                    <span className="h-4 w-4 rounded-full bg-[#1a222b]" />
+                    <span className="h-4 w-4 rounded-full bg-[#1a222b]" />
+                  </div>
+                </div>
+              </div>
+            )
+          }
+
+          // Active stream: one 3-bulb housing
+          const color = state.streamSignals[sid] ?? 'RED'
+          return (
+            <div
+              key={sid}
+              className="rounded-xl border border-[#232c36] bg-[#10161c] p-4"
+            >
+              <div className="flex flex-col items-center gap-2">
+                <span className="text-sm font-medium text-slate-200">S{sid}</span>
+                <div className="flex flex-row gap-1 w-16 h-14 rounded-xl border border-[#232c36] bg-[#0c1116]">
+                  {['RED', 'YELLOW', 'GREEN'].map((c, i) => (
+                    <button
+                      key={c}
+                      type="button"
+                      disabled={!editable}
+                      onClick={() => {
+                        setNotice(null)
+                        dispatch({ type: 'manual-set', sid, color: c })
+                      }}
+                      aria-label={c}
+                      className={`h-4 w-4 rounded-full border transition focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${color === c ? 'cursor-not-allowed' : 'hover:scale-110'}`}
+                      style={{
+                        background: color === c ? TONE[c].hex : '#1a222b',
+                        borderColor: color === c ? TONE[c].hex : '#2b3540',
+                        boxShadow: color === c ? `0 0 14px ${TONE[c].hex}66` : 'none',
+                      }}
+                    />
+                  ))}
+                </div>
+              </div>
+            </div>
+          )
+        })
+
+        return (
+          <div
+            key={li}
+            className="rounded-xl border border-[#232c36] bg-[#141a21] p-4 mb-3"
+          >
+            <h3 className="font-semibold text-slate-200 mb-3">{title}</h3>
+            <div className="flex flex-wrap gap-2">{streamElements}</div>
+          </div>
+        )
+      })
+    : // Fallback: render sub-cards for default active streams [0,2,4,6] as singles
+      defaultActiveIds.map((sid) => {
+        const color = state.streamSignals[sid] ?? 'RED'
+        return (
+          <div
+            key={sid}
+            className="rounded-xl border border-[#232c36] bg-[#141a21] p-4 mb-3"
+          >
+            <h3 className="font-semibold text-slate-200 mb-3">Stream S{sid}</h3>
+            <div className="flex flex-col items-center gap-2">
+              <span className="text-sm font-medium text-slate-200">S{sid}</span>
+              <div className="flex flex-row gap-1 w-16 h-14 rounded-xl border border-[#232c36] bg-[#0c1116]">
+                {['RED', 'YELLOW', 'GREEN'].map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    disabled={!editable}
+                    onClick={() => {
+                      setNotice(null)
+                      dispatch({ type: 'manual-set', sid, color: c })
+                    }}
+                    aria-label={c}
+                    className={`h-4 w-4 rounded-full border transition focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${color === c ? 'cursor-not-allowed' : 'hover:scale-110'}`}
+                    style={{
+                      background: color === c ? TONE[c].hex : '#1a222b',
+                      borderColor: color === c ? TONE[c].hex : '#2b3540',
+                      boxShadow: color === c ? `0 0 14px ${TONE[c].hex}66` : 'none',
+                    }}
+                  />
+                ))}
+              </div>
+            </div>
+          </div>
+        )
+      })
 
   return (
     <Card
@@ -537,7 +877,7 @@ function ManualCard({ state, dispatch }) {
         {emergency
           ? 'Emergency all-red aktif, kontrol manual dikunci.'
           : manual
-            ? 'FSM adaptif dijeda. Klik bulatan lampu untuk mengubah warna. Hijau yang bentrok akan ditolak.'
+            ? 'FSM adaptif dijeda. Klik bulb untuk mengubah warna. Hijau yang bentrok akan ditolak.'
             : 'Menampilkan status lampu otomatis. Aktifkan mode manual untuk mengubah lampu (FSM adaptif dijeda).'}
       </p>
       {notice && (
@@ -545,25 +885,7 @@ function ManualCard({ state, dispatch }) {
           <AlertTriangle size={16} className="mt-0.5 shrink-0" />{notice}
         </p>
       )}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {Object.keys(DIRS).map((d) => (
-          <div key={d} className="rounded-xl border border-[#232c36] bg-[#10161c] p-4">
-            <div className="mb-4 flex items-center justify-between">
-              <h3 className="font-display text-lg font-bold text-slate-100">{DIRS[d].name}</h3>
-              {SAFE[d] ? <Badge color="YELLOW">Timeout</Badge> : <span className="text-xs text-slate-500">{DIRS[d].role}</span>}
-            </div>
-            <div className="flex justify-around">
-              {SETS.map((s) => (
-                <SignalHead
-                  key={s.key} label={s.label} icon={s.icon}
-                  color={view(d)[s.key]} disabled={!editable}
-                  onPick={(c) => pick(d, s.key, c)}
-                />
-              ))}
-            </div>
-          </div>
-        ))}
-      </div>
+      {subCards}
     </Card>
   )
 }
@@ -734,7 +1056,7 @@ function CameraTile({ dir, state, feed, stale }) {
 
       <div className="space-y-3 p-4">
         <div className="flex items-center justify-between">
-          <h3 className="font-display text-xl font-bold text-slate-100">{info.name} <span className="text-slate-500">({info.role})</span></h3>
+          <h3 className="font-display text-xl font-bold text-slate-100">Stream S{DIR_TO_STREAM[dir]} <span className="text-slate-500">({info.role})</span></h3>
           <span className={`flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-semibold ${down ? 'bg-amber-500/15 text-amber-300' : 'bg-emerald-500/10 text-emerald-300'}`}>
             {down ? <WifiOff size={13} /> : <Wifi size={13} />}
             {down ? 'Timeout - Safe Mode' : dir === 'N' ? 'Sync OK (local)' : info.latency ? `Sync OK, ${info.latency} ms` : 'Sync OK'}

@@ -28,18 +28,29 @@ function NumberField({ label, value, onChange, min, max, step = 1, suffix }) {
   return (
     <label className="flex flex-col gap-1 text-sm">
       <span className="text-slate-400">{label}{suffix ? <span className="text-slate-500"> ({suffix})</span> : null}</span>
-      <input type="number" value={value} min={min} max={max} step={step}
+      <input
+        type="number"
+        value={value}
+        min={min}
+        max={max}
+        step={step}
         onChange={(e) => onChange(e.target.value === '' ? '' : Number(e.target.value))}
-        className="rounded-lg border border-[#2b3540] bg-[#10161c] px-3 py-2 text-slate-200 outline-none focus:border-sky-500" />
+        className="rounded-lg border border-[#2b3540] bg-[#10161c] px-3 py-2 text-slate-200 outline-none focus:border-sky-500"
+      />
     </label>
   )
 }
+
 function TextField({ label, value, onChange }) {
   return (
     <label className="flex flex-col gap-1 text-sm">
       <span className="text-slate-400">{label}</span>
-      <input type="text" value={value} onChange={(e) => onChange(e.target.value)}
-        className="rounded-lg border border-[#2b3540] bg-[#10161c] px-3 py-2 text-slate-200 outline-none focus:border-sky-500" />
+      <input
+        type="text"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="rounded-lg border border-[#2b3540] bg-[#10161c] px-3 py-2 text-slate-200 outline-none focus:border-sky-500"
+      />
     </label>
   )
 }
@@ -49,8 +60,10 @@ function Stepper({ steps, current, onSelect, warnings }) {
     <ol className="mb-5 grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
       {steps.map((t, i) => (
         <li key={t}>
-          <button onClick={() => onSelect(i)}
-            className={`flex w-full items-center gap-2 rounded-lg border px-3 py-2 text-left text-sm font-semibold transition ${i === current ? 'border-sky-500/40 bg-sky-500/10 text-sky-200' : 'border-[#232c36] bg-[#10161c] text-slate-400 hover:bg-[#1a222b]'}`}>
+          <button
+            onClick={() => onSelect(i)}
+            className={`flex w-full items-center gap-2 rounded-lg border px-3 py-2 text-left text-sm font-semibold transition ${i === current ? 'border-sky-500/40 bg-sky-500/10 text-sky-200' : 'border-[#232c36] bg-[#10161c] text-slate-400 hover:bg-[#1a222b]'}`}
+          >
             <span className={`flex h-6 w-6 items-center justify-center rounded-full text-xs ${i === current ? 'bg-sky-500 text-slate-900' : 'bg-[#232c36] text-slate-300'}`}>{i + 1}</span>
             <span className="flex-1">{t.split('. ')[1]}</span>
             {warnings[i] ? <span className="h-2 w-2 rounded-full bg-amber-400" title="Peringatan" /> : null}
@@ -102,8 +115,12 @@ function Octagon({ meta, onTogglePort }) {
 
   return (
     <svg viewBox="0 0 360 360" className="mx-auto w-full max-w-[360px]">
-      <polygon points={`${V[0][0]},${V[0][1]} ${V[1][0]},${V[1][1]} ${V[2][0]},${V[2][1]} ${V[3][0]},${V[3][1]} ${V[4][0]},${V[4][1]} ${V[5][0]},${V[5][1]} ${V[6][0]},${V[6][1]} ${V[7][0]},${V[7][1]}`}
-        fill="none" stroke="#1e293b" strokeWidth="1" />
+      <polygon
+        points={`${V[0][0]},${V[0][1]} ${V[1][0]},${V[1][1]} ${V[2][0]},${V[2][1]} ${V[3][0]},${V[3][1]} ${V[4][0]},${V[4][1]} ${V[5][0]},${V[5][1]} ${V[6][0]},${V[6][1]} ${V[7][0]},${V[7][1]}`}
+        fill="none"
+        stroke="#1e293b"
+        strokeWidth="1"
+      />
       {panels.map((panel) => {
         const enabled = meta.ports[panel.p].enabled
         const unfolded = panel.type === 'inter' && !!meta.rotatedPorts?.[String(panel.p)]
@@ -111,9 +128,20 @@ function Octagon({ meta, onTogglePort }) {
         const dim = enabled ? 1 : 0.45
         const [lx, ly] = labelPos(panel, unfolded)
         const bar = (x1, y1, x2, y2, key, extra = {}) => (
-          <line key={key} x1={x1} y1={y1} x2={x2} y2={y2}
-            stroke={stroke} strokeWidth={14} strokeLinecap="round" opacity={dim}
-            className="cursor-pointer" onClick={() => onTogglePort(panel.p)} {...extra} />
+          <line
+            key={key}
+            x1={x1}
+            y1={y1}
+            x2={x2}
+            y2={y2}
+            stroke={stroke}
+            strokeWidth={14}
+            strokeLinecap="round"
+            opacity={dim}
+            className="cursor-pointer"
+            onClick={() => onTogglePort(panel.p)}
+            {...extra}
+          />
         )
         return (
           <g key={panel.p}>
@@ -121,8 +149,16 @@ function Octagon({ meta, onTogglePort }) {
             {panel.type === 'inter' && !unfolded && bar(panel.a[0], panel.a[1], panel.b[0], panel.b[1], 'bar')}
             {panel.type === 'inter' && unfolded && (
               <>
-                <line x1={panel.a[0]} y1={panel.a[1]} x2={panel.b[0]} y2={panel.b[1]}
-                  stroke="#ef4444" strokeWidth={3} strokeDasharray="6 4" opacity={0.7} />
+                <line
+                  x1={panel.a[0]}
+                  y1={panel.a[1]}
+                  x2={panel.b[0]}
+                  y2={panel.b[1]}
+                  stroke="#ef4444"
+                  strokeWidth={3}
+                  strokeDasharray="6 4"
+                  opacity={0.7}
+                />
                 {bar(panel.ua[0], panel.ua[1], panel.ub[0], panel.ub[1], 'ubar')}
               </>
             )}
@@ -242,8 +278,11 @@ function StepLayout({ draft, setDraft, onStructural }) {
                       <button onClick={() => setLanesCount(port, (draft.streams[port]?.lane_count || 1) + 1)} className="h-7 w-7 rounded bg-[#232c36] text-slate-200">+</button>
                     </div>
                     {inter && (
-                      <button onClick={() => toggleRotatePort(port)} title="Luruskan / Unfold (+45°)"
-                        className={`rounded border px-2 py-1 text-xs font-semibold ${unfolded ? 'border-amber-400/40 bg-amber-500/15 text-amber-300' : 'border-[#2b3540] bg-[#1a222b] text-slate-300'}`}>
+                      <button
+                        onClick={() => toggleRotatePort(port)}
+                        title="Luruskan / Unfold (+45°)"
+                        className={`rounded border px-2 py-1 text-xs font-semibold ${unfolded ? 'border-amber-400/40 bg-amber-500/15 text-amber-300' : 'border-[#2b3540] bg-[#1a222b] text-slate-300'}`}
+                      >
                         {unfolded ? 'Tutup (Normal)' : 'Luruskan / Unfold (+45°)'}
                       </button>
                     )}
@@ -335,11 +374,13 @@ function StepConflictMatrix({ draft, setDraft, onEdited }) {
                         ? (hl ? 'bg-emerald-500/30' : 'bg-emerald-500/15') + ' text-emerald-300 cursor-pointer hover:bg-emerald-500/30'
                         : (hl ? 'bg-rose-500/30' : 'bg-rose-500/15') + ' text-rose-300 cursor-pointer hover:bg-rose-500/30'
                   return (
-                    <td key={j}
+                    <td
+                      key={j}
                       onMouseEnter={() => !locked && setHover({ i, j })}
                       onMouseLeave={() => setHover(null)}
                       onClick={() => !locked && togglePair(i, j)}
-                      className={`border border-[#232c36] px-2 py-2 text-center font-semibold select-none ${cls}`}>
+                      className={`border border-[#232c36] px-2 py-2 text-center font-semibold select-none ${cls}`}
+                    >
                       {diag ? '–' : val}
                     </td>
                   )
@@ -376,13 +417,16 @@ function StepFallbackSequence({ draft, setDraft, onEdited }) {
     })
   }
   const removePhase = (idx) => { onEdited?.(); setDraft((d) => ({ ...d, fallback_sequence: d.fallback_sequence.filter((_, i) => i !== idx) })) }
-  const movePhase = (idx, dir) => { onEdited?.(); setDraft((d) => {
-    const arr = [...d.fallback_sequence]
-    const j = idx + dir
-    if (j < 0 || j >= arr.length) return d
-    ;[arr[idx], arr[j]] = [arr[j], arr[idx]]
-    return { ...d, fallback_sequence: arr }
-  }) }
+  const movePhase = (idx, dir) => {
+    onEdited?.()
+    setDraft((d) => {
+      const arr = [...d.fallback_sequence]
+      const j = idx + dir
+      if (j < 0 || j >= arr.length) return d
+      ;[arr[idx], arr[j]] = [arr[j], arr[idx]]
+      return { ...d, fallback_sequence: arr }
+    })
+  }
 
   const covered = new Set(phases.flatMap((p) => p.active_streams || []))
   const missing = activeIds.filter((i) => !covered.has(i))
@@ -394,8 +438,11 @@ function StepFallbackSequence({ draft, setDraft, onEdited }) {
         <p className="mb-2 text-sm font-semibold text-slate-300">Pilih/tambah fase dari kombinasi aman maksimal</p>
         <div className="flex flex-wrap gap-2">
           {maximal.map((set, idx) => (
-            <button key={idx} onClick={() => addPhase(set)}
-              className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-sm text-emerald-200 hover:bg-emerald-500/20">
+            <button
+              key={idx}
+              onClick={() => addPhase(set)}
+              className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-sm text-emerald-200 hover:bg-emerald-500/20"
+            >
               + [{set.map((s) => `S${s}`).join(', ')}]
             </button>
           ))}
@@ -413,10 +460,15 @@ function StepFallbackSequence({ draft, setDraft, onEdited }) {
             <div key={idx} className={`flex flex-wrap items-center gap-2 rounded-lg border p-3 ${safe ? 'border-[#232c36] bg-[#10161c]' : 'border-rose-500/40 bg-rose-500/10'}`}>
               <span className="font-semibold text-slate-200">Fase {idx + 1}</span>
               <span className="text-sm text-slate-400">[{(ph.active_streams || []).map((s) => `S${s}`).join(', ')}]</span>
-              <label className="flex items-center gap-1 text-sm text-slate-300">Durasi
-                <input type="number" min={1} value={ph.duration_s}
+              <label className="flex items-center gap-1 text-sm text-slate-300">
+                Durasi
+                <input
+                  type="number"
+                  min={1}
+                  value={ph.duration_s}
                   onChange={(e) => updatePhase(idx, { duration_s: Number(e.target.value) })}
-                  className="w-20 rounded border border-[#2b3540] bg-[#0c1116] px-2 py-1" /> s
+                  className="w-20 rounded border border-[#2b3540] bg-[#0c1116] px-2 py-1"
+                /> s
               </label>
               {!safe && <span className="text-xs text-rose-300">Kombinasi konflik</span>}
               <div className="ml-auto flex gap-1">
@@ -474,7 +526,8 @@ function MapDistanceModal({ open, onClose, onApply }) {
     const ctx = mapRef.current
     if (!ctx) return
     const { map, L } = ctx
-    ctx.markers.forEach((m) => m.remove()); ctx.markers = []
+    ctx.markers.forEach((m) => m.remove())
+    ctx.markers = []
     if (ctx.line) { ctx.line.remove(); ctx.line = null }
     pts.forEach((p) => ctx.markers.push(L.marker(p).addTo(map)))
     if (pts.length === 2) {
@@ -504,8 +557,13 @@ function MapDistanceModal({ open, onClose, onApply }) {
           <div className="text-sm text-slate-300">Jarak: <b className="text-sky-300">{dist != null ? `${dist.toFixed(2)} m` : '—'}</b></div>
           <div className="flex gap-2">
             <button onClick={() => setPts([])} className="rounded-lg border border-[#2b3540] px-3 py-1.5 text-sm text-slate-200">Reset titik</button>
-            <button onClick={() => { if (dist != null) onApply(Number(dist.toFixed(2))); handleClose() }} disabled={dist == null}
-              className="rounded-lg bg-sky-500 px-3 py-1.5 text-sm font-semibold text-slate-900 disabled:opacity-40">Terapkan</button>
+            <button
+              onClick={() => { if (dist != null) onApply(Number(dist.toFixed(2))); handleClose() }}
+              disabled={dist == null}
+              className="rounded-lg bg-sky-500 px-3 py-1.5 text-sm font-semibold text-slate-900 disabled:opacity-40"
+            >
+              Terapkan
+            </button>
           </div>
         </div>
       </div>
@@ -526,9 +584,14 @@ function StepPhysicalDefaults({ draft, setDraft }) {
           <div className="flex flex-col gap-1 text-sm">
             <span className="text-slate-400">conflict_zone_meter (m)</span>
             <div className="flex gap-2">
-              <input type="number" value={draft.conflict_zone_meter} min={0.1} step={0.1}
+              <input
+                type="number"
+                value={draft.conflict_zone_meter}
+                min={0.1}
+                step={0.1}
                 onChange={(e) => set('conflict_zone_meter')(Number(e.target.value))}
-                className="flex-1 rounded-lg border border-[#2b3540] bg-[#0c1116] px-3 py-2 text-slate-200 outline-none focus:border-sky-500" />
+                className="flex-1 rounded-lg border border-[#2b3540] bg-[#0c1116] px-3 py-2 text-slate-200 outline-none focus:border-sky-500"
+              />
               <button onClick={() => setOpenMap(true)} className="flex items-center gap-1 rounded-lg border border-[#2b3540] bg-[#1a222b] px-3 py-2 text-sm text-slate-200 hover:bg-[#222c37]"><MapPin size={16} />Peta</button>
             </div>
           </div>
@@ -564,51 +627,57 @@ function StepPhysicalDefaults({ draft, setDraft }) {
 }
 
 /* ───────── Main ConfigEditor ───────── */
-export default function ConfigEditor({ state, page, onNavigate, onConfigSaved }) {
+export default function ConfigEditor({
+  state,
+  page,
+  onNavigate,
+  remoteConfig,
+  wsConnected,
+  onReloadConfig,
+  onSaveConfig,
+}) {
   const [step, setStep] = useState(0)
-  const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
-  const [loadError, setLoadError] = useState(null)
-  const [offline, setOffline] = useState(false)
   const [saveMsg, setSaveMsg] = useState(null)
   const [saveErr, setSaveErr] = useState(null)
-  const [draft, setDraft] = useState(null)
-  const [original, setOriginal] = useState(null)
+  const [draft, setDraft] = useState(() => normalizeConfig(remoteConfig || {}).draft)
+  const [original, setOriginal] = useState(() => normalizeConfig(remoteConfig || {}).original)
   const [dirty, setDirty] = useState(false)
   const [downstreamDirty, setDownstreamDirty] = useState(false)
-  const [confirmReset, setConfirmReset] = useState(null) // next draft awaiting confirmation
+  const [confirmReset, setConfirmReset] = useState(null)
   const [lastSyncAt, setLastSyncAt] = useState(null)
   const downloadHandleRef = useRef(null)
 
-  const load = async () => {
-    setLoading(true); setLoadError(null); setOffline(false); setLastSyncAt(null)
-    try {
-      const res = await fetch('/api/config')
-      const ct = res.headers.get('content-type') || ''
-      const txt = await res.text()
-      const looksHtml = /^\s*</.test(txt) || ct.includes('text/html')
-      if (!res.ok || looksHtml) {
-        throw new Error('offline')
-      }
-      let json
-      try { json = JSON.parse(txt) } catch { throw new Error('offline') }
-      const { draft: d, original: o } = normalizeConfig(json)
-      setDraft(d); setOriginal(o); setDirty(false); setDownstreamDirty(false); setSaveMsg(null); setSaveErr(null)
-    } catch (e) {
+  useEffect(() => {
+    if (!remoteConfig || dirty) return
+    const { draft: d, original: o } = normalizeConfig(remoteConfig)
+    setDraft(d)
+    setOriginal(o)
+    setDownstreamDirty(false)
+  }, [remoteConfig, dirty])
+
+  const load = () => {
+    setSaveMsg(null)
+    setSaveErr(null)
+    setDirty(false)
+    setDownstreamDirty(false)
+    if (wsConnected && onReloadConfig) {
+      onReloadConfig()
+    } else if (remoteConfig) {
+      const { draft: d, original: o } = normalizeConfig(remoteConfig)
+      setDraft(d)
+      setOriginal(o)
+    } else {
       const { draft: d, original: o } = normalizeConfig({})
-      setDraft(d); setOriginal(o); setDirty(false); setDownstreamDirty(false)
-      if (e.message === 'offline') {
-        setOffline(true); setLoadError(null)
-      } else {
-        setLoadError(e.message || 'Gagal memuat')
-      }
-    } finally { setLoading(false) }
+      setDraft(d)
+      setOriginal(o)
+    }
   }
-  useEffect(() => { load() }, [])
 
   const markDirty = (updater) => {
     setDraft((d) => (typeof updater === 'function' ? updater(d) : updater))
-    setDirty(true); setSaveMsg(null)
+    setDirty(true)
+    setSaveMsg(null)
   }
   const markDownstreamEdited = () => { setDownstreamDirty(true) }
 
@@ -616,37 +685,42 @@ export default function ConfigEditor({ state, page, onNavigate, onConfigSaved })
     if (downstreamDirty) {
       setConfirmReset(nextDraft)
     } else {
-      setDraft(nextDraft); setDirty(true); setSaveMsg(null)
+      setDraft(nextDraft)
+      setDirty(true)
+      setSaveMsg(null)
     }
   }
   const confirmApplyReset = () => {
-    if (confirmReset) { setDraft(confirmReset); setDirty(true); setDownstreamDirty(false); setSaveMsg(null) }
+    if (confirmReset) {
+      setDraft(confirmReset)
+      setDirty(true)
+      setDownstreamDirty(false)
+      setSaveMsg(null)
+    }
     setConfirmReset(null)
   }
 
-  const errors = useMemo(() => draft ? validateDraft(draft) : [], [draft])
-  const canSave = !!draft && errors.length === 0 && !saving
+  const errors = useMemo(() => (draft ? validateDraft(draft) : []), [draft])
+  const canSave = !!draft && errors.length === 0 && !saving && wsConnected
 
   const doSave = async () => {
-    if (!draft) return
-    setSaving(true); setSaveErr(null); setSaveMsg(null)
+    if (!draft || !onSaveConfig) return
+    setSaving(true)
+    setSaveErr(null)
+    setSaveMsg(null)
     try {
       const body = serializeConfig(draft, original)
-      const res = await fetch('/api/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-      const txt = await res.text()
-      let data = null; try { data = txt ? JSON.parse(txt) : null } catch { data = txt }
-      if (!res.ok) {
-        const msg = data?.message || data?.error || (typeof data === 'string' && !/^\s*</.test(data) ? data : `HTTP ${res.status}`)
-        const details = data?.errors || data?.details
-        throw new Error(details ? `${msg}: ${JSON.stringify(details)}` : msg)
-      }
-      const now = new Date().toLocaleTimeString('en-GB')
-      setOriginal(body); setDirty(false); setOffline(false); setLastSyncAt(now)
-      setSaveMsg(`Konfigurasi tersimpan ke data/config.json di Raspi dan dikirim ke perangkat keras (${now}).`)
-      onConfigSaved?.()
+      await onSaveConfig(body)
+      const nowStr = new Date().toLocaleTimeString('en-GB')
+      setOriginal(body)
+      setDirty(false)
+      setLastSyncAt(nowStr)
+      setSaveMsg(`Konfigurasi tersimpan ke data/config.json di Raspi dan dikirim ke ESP32 (${nowStr}).`)
     } catch (e) {
-      setSaveErr(e.message || 'Gagal menyimpan')
-    } finally { setSaving(false) }
+      setSaveErr(e.message || 'Gagal menyimpan ke Raspi')
+    } finally {
+      setSaving(false)
+    }
   }
 
   const doDownload = async () => {
@@ -673,7 +747,9 @@ export default function ConfigEditor({ state, page, onNavigate, onConfigSaved })
     }
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
-    a.href = url; a.download = 'config.json'; a.click()
+    a.href = url
+    a.download = 'config.json'
+    a.click()
     setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
 
@@ -720,7 +796,7 @@ export default function ConfigEditor({ state, page, onNavigate, onConfigSaved })
           <h2 className="font-display text-2xl font-bold text-slate-100">Wizard Konfigurasi</h2>
           <div className="flex flex-wrap items-center justify-end gap-2">
             <span className="text-xs text-slate-500">Terakhir sync: {lastSyncAt ?? '—'}</span>
-            <button onClick={load} disabled={loading} className="flex items-center gap-2 rounded-lg border border-[#2b3540] bg-[#1a222b] px-3 py-2 text-sm font-semibold text-slate-200 hover:bg-[#222c37] disabled:opacity-50"><RefreshCw size={15} className={loading ? 'animate-spin' : ''} />Muat ulang</button>
+            <button onClick={load} className="flex items-center gap-2 rounded-lg border border-[#2b3540] bg-[#1a222b] px-3 py-2 text-sm font-semibold text-slate-200 hover:bg-[#222c37]"><RefreshCw size={15} />Muat ulang</button>
             <button onClick={doDownload} disabled={!draft} className="flex items-center gap-2 rounded-lg border border-[#2b3540] bg-[#1a222b] px-3 py-2 text-sm font-semibold text-slate-200 hover:bg-[#222c37] disabled:opacity-50"><Download size={15} />Download config.json</button>
             <button onClick={doSave} disabled={!canSave} className="flex items-center gap-2 rounded-lg bg-sky-500 px-3 py-2 text-sm font-semibold text-slate-900 hover:bg-sky-400 disabled:cursor-not-allowed disabled:opacity-40">
               {saving ? <Loader2 size={15} className="animate-spin" /> : <UploadCloud size={15} />}Sync ke Raspi
@@ -728,9 +804,9 @@ export default function ConfigEditor({ state, page, onNavigate, onConfigSaved })
           </div>
         </div>
 
-        {loading && <Banner kind="info"><Loader2 size={16} className="animate-spin" />Memuat konfigurasi dari /api/config…</Banner>}
-        {offline && <Banner kind="info"><AlertTriangle size={16} className="mt-0.5 shrink-0" />Backend tidak terhubung — menggunakan konfigurasi default lokal (tetap bisa Download config.json).</Banner>}
-        {loadError && <Banner kind="error"><AlertTriangle size={16} className="mt-0.5 shrink-0" />Gagal memuat: {loadError}. <button onClick={load} className="ml-2 underline">Coba lagi</button></Banner>}
+        {!wsConnected && (
+          <Banner kind="info"><AlertTriangle size={16} className="mt-0.5 shrink-0" />WebSocket Raspi belum terhubung — menggunakan konfigurasi lokal (tetap bisa Download config.json).</Banner>
+        )}
         {saveMsg && <Banner kind="success"><CheckCircle2 size={16} className="mt-0.5 shrink-0" />{saveMsg}</Banner>}
         {saveErr && <Banner kind="error"><AlertTriangle size={16} className="mt-0.5 shrink-0" />Gagal simpan: {saveErr}</Banner>}
         {errors.length > 0 && draft && (

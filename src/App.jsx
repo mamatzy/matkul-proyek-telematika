@@ -16,87 +16,22 @@ const TONE = {
   OFF: { text: 'text-slate-500', bg: 'bg-slate-500/10', ring: 'ring-slate-500/20', hex: '#64748b' },
 }
 
-/* Fallback lane groups used only while `config` has not loaded. */
 const DEFAULT_LANES = [
-  { streams: [0], lane_count: 1 },
-  { streams: [2], lane_count: 1 },
-  { streams: [4], lane_count: 1 },
-  { streams: [6], lane_count: 1 },
+  { streams: [0, 1], lane_count: 2 },
+  { streams: [2, 3], lane_count: 2 },
+  { streams: [4, 5], lane_count: 2 },
+  { streams: [6, 7], lane_count: 2 },
 ]
 
-/* Kept only so `useCameraFeeds` (port 8765, off-limits) can validate `m.dir` keys.
-   No direction/role/latency data is used for signal logic anywhere else. */
 const DIRS = { N: {}, E: {}, S: {}, W: {} }
 const CAM_POS = { N: 0, E: 1, S: 2, W: 3 }
-
-const WS_URL = 'ws://localhost:8765'
 const STALE_MS = 3000
-
-function useBridge(url = WS_URL) {
-  const [feeds, setFeeds] = useState({})
-  const [connected, setConnected] = useState(false)
-  const [remote, setRemote] = useState(null)
-  const wsRef = useRef(null)
-
-  useEffect(() => {
-    let ws, retry
-    let closed = false
-    const connect = () => {
-      ws = new WebSocket(url)
-      wsRef.current = ws
-      ws.onopen = () => setConnected(true)
-      ws.onerror = () => ws.close()
-      ws.onclose = () => {
-        setConnected(false)
-        setRemote(null)
-        if (!closed) retry = setTimeout(connect, 2000)
-      }
-      ws.onmessage = (e) => {
-        try {
-          const m = JSON.parse(e.data)
-          if (m.type === 'state') {
-            setRemote(m.state)
-            return
-          }
-          if (!m.dir || !DIRS[m.dir]) return
-          const boxes = Array.isArray(m.boxes) ? m.boxes : []
-          setFeeds((f) => ({
-            ...f,
-            [m.dir]: {
-              image: m.image ? (m.image.startsWith('data:') ? m.image : `data:image/jpeg;base64,${m.image}`) : null,
-              width: m.width || 1280,
-              height: m.height || 720,
-              boxes,
-              count: m.count ?? boxes.length,
-              ts: Date.now(),
-            },
-          }))
-        } catch {
-          /* abaikan frame rusak */
-        }
-      }
-    }
-    connect()
-    return () => {
-      closed = true
-      clearTimeout(retry)
-      ws?.close()
-    }
-  }, [url])
-
-  const send = (obj) => {
-    if (wsRef.current?.readyState === WebSocket.OPEN) {
-      wsRef.current.send(JSON.stringify(obj))
-    }
-  }
-  return { feeds, connected, remote, send }
-}
 
 const now = () => new Date().toLocaleTimeString('en-GB')
 
 /* ───────────── derive real-time state from useBridge() ───────────── */
 
-function deriveState(status, config) {
+function deriveState(status, config, clock) {
   const connected = status != null
   const master_state = status?.master_state ?? null
   const health = status?.health ?? {}
@@ -106,6 +41,7 @@ function deriveState(status, config) {
   const isFault = master_state === 'FAULT' || health.esp32_online === false
   const isTransitioning = Boolean(status?.is_transitioning)
   const clearanceRemaining = Math.max(0, Number(status?.clearance_remaining_sec ?? 0))
+  const countdownSec = status?.countdown_sec != null ? Math.max(0, Number(status.countdown_sec)) : null
 
   const signals = {}
   const queues = {}
@@ -126,23 +62,27 @@ function deriveState(status, config) {
     if (queues[sid] === undefined) queues[sid] = 0
   }
 
-  const laneGroups = config?.lanes && config.lanes.length ? config.lanes : DEFAULT_LANES
+  const laneGroups = Array.isArray(config?.lanes) && config.lanes.length ? config.lanes : DEFAULT_LANES
 
   const logs = (status?.logs || []).map((entry) => {
-    const str = typeof entry === 'string' ? entry : String(entry?.msg ?? entry)
+    if (entry && typeof entry === 'object' && 'msg' in entry) {
+      return { t: entry.t || clock, msg: String(entry.msg), kind: entry.kind || 'fsm' }
+    }
+    const str = String(entry)
     const m = str.match(/^\[([^\]]+)\]\s*(.*)$/s)
-    return { t: m ? m[1] : now(), msg: m ? m[2] : str, kind: 'fsm' }
+    return { t: m ? m[1] : clock, msg: m ? m[2] : str, kind: 'fsm' }
   })
 
   return {
     connected,
-    clock: now(),
+    clock: status?.clock || clock,
     master_state,
     manual,
     emergency,
     isFault,
     isTransitioning,
     clearanceRemaining,
+    countdownSec,
     cpu: health.cpu_temp != null ? Number(health.cpu_temp) : null,
     ram: health.ram_pct != null ? Number(health.ram_pct) : null,
     esp32Online: Boolean(health.esp32_online),
@@ -170,12 +110,15 @@ const Card = ({ title, icon: Icon, right, className = '', children }) => (
   </section>
 )
 
-const Badge = ({ color, children, pulse }) => (
-  <span className={`inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-bold ring-1 ${TONE[color].bg} ${TONE[color].text} ${TONE[color].ring} ${pulse ? 'animate-pulse' : ''}`}>
-    <span className="h-1.5 w-1.5 rounded-full" style={{ background: TONE[color].hex }} />
-    {children}
-  </span>
-)
+const Badge = ({ color, children, pulse }) => {
+  const tone = TONE[color] || TONE.OFF
+  return (
+    <span className={`inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-bold ring-1 ${tone.bg} ${tone.text} ${tone.ring} ${pulse ? 'animate-pulse' : ''}`}>
+      <span className="h-1.5 w-1.5 rounded-full" style={{ background: tone.hex }} />
+      {children}
+    </span>
+  )
+}
 
 const Meter = ({ value, max = 100, warn = 70 }) => (
   <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#232c36]">
@@ -187,6 +130,7 @@ const Meter = ({ value, max = 100, warn = 70 }) => (
 )
 
 /* ───────────── dashboard cards ───────────── */
+
 function IntersectionDiagram({ state }) {
   const { laneGroups, signals, queues, connected } = state
   const N = laneGroups.length
@@ -234,7 +178,7 @@ function IntersectionDiagram({ state }) {
               const hx = scx + px * off, hy = scy + py * off
               const color = signals[sid] ?? 'OFF'
               const q = Math.min(Math.max(Math.round(queues[sid] ?? 0), 0), 5)
-              const tone = TONE[color]
+              const tone = TONE[color] || TONE.OFF
               const lx = hx - c * (lampR + 11), ly = hy - s * (lampR + 11)
               return (
                 <g key={sid}>
@@ -249,8 +193,10 @@ function IntersectionDiagram({ state }) {
                     <circle cx={hx} cy={hy} r={lampR + 4} fill={tone.hex} opacity=".22" />
                     <circle cx={hx} cy={hy} r={lampR} fill={tone.hex} />
                   </g>
-                  <text x={lx} y={ly} textAnchor="middle" dominantBaseline="central" fill="#e2e8f0" fontSize="11" fontWeight="700"
-                    transform={`rotate(${-angleDeg}, ${lx}, ${ly})`}>
+                  <text
+                    x={lx} y={ly} textAnchor="middle" dominantBaseline="central" fill="#e2e8f0" fontSize="11" fontWeight="700"
+                    transform={`rotate(${-angleDeg}, ${lx}, ${ly})`}
+                  >
                     S{sid}
                   </text>
                 </g>
@@ -269,8 +215,8 @@ function ConstructionDiagram({ state }) {
   const s1 = laneGroups[1]?.streams?.[0] ?? laneGroups[2]?.streams?.[0]
   const color0 = s0 != null ? signals[s0] : 'OFF'
   const color1 = s1 != null ? signals[s1] : 'OFF'
-  const tone0 = TONE[color0]
-  const tone1 = TONE[color1]
+  const tone0 = TONE[color0] || TONE.OFF
+  const tone1 = TONE[color1] || TONE.OFF
   const q0 = Math.min(Math.max(Math.round(queues[s0 ?? -1] ?? 0), 0), 4)
   const q1 = Math.min(Math.max(Math.round(queues[s1 ?? -1] ?? 0), 0), 4)
 
@@ -302,10 +248,9 @@ function ConstructionDiagram({ state }) {
   )
 }
 
-function PhaseCard({ state }) {
-  const { connected, master_state, manual, emergency, isFault, isTransitioning, clearanceRemaining, greenStreams, yellowStreams } = state
+function PhaseCard({ state, onResync }) {
+  const { connected, master_state, manual, emergency, isFault, isTransitioning, clearanceRemaining, countdownSec, greenStreams, yellowStreams } = state
   const peakRef = useRef(null)
-  const stopwatchRef = useRef({ key: null, start: null })
 
   useEffect(() => {
     if (isTransitioning) {
@@ -314,16 +259,6 @@ function PhaseCard({ state }) {
       peakRef.current = null
     }
   }, [isTransitioning, clearanceRemaining])
-
-  const nowTs = Date.now()
-  const greenKey = greenStreams.slice().sort().join(',')
-  let elapsed = null
-  if (connected && !emergency && !manual && !isFault && !isTransitioning && greenStreams.length > 0) {
-    if (stopwatchRef.current.key !== greenKey) stopwatchRef.current = { key: greenKey, start: nowTs }
-    elapsed = Math.max(0, Math.floor((nowTs - stopwatchRef.current.start) / 1000))
-  } else {
-    if (stopwatchRef.current.key !== null) stopwatchRef.current = { key: null, start: null }
-  }
 
   const activeLabel = greenStreams.length ? greenStreams.map((s) => `S${s}`).join(' + ')
     : yellowStreams.length ? yellowStreams.map((s) => `S${s}`).join(' + ') : '—'
@@ -338,7 +273,16 @@ function PhaseCard({ state }) {
   }
   if (isFault) {
     return (
-      <Card title="Current active phase" icon={Timer} className="border-rose-500/40">
+      <Card
+        title="Current active phase"
+        icon={Timer}
+        className="border-rose-500/40"
+        right={
+          <button onClick={onResync} className="rounded-lg bg-rose-500/20 px-2.5 py-1 text-xs font-semibold text-rose-300 hover:bg-rose-500/30">
+            Resync ESP32
+          </button>
+        }
+      >
         <p className="font-display text-5xl font-bold text-rose-400">FAULT</p>
         <p className="mt-2 text-sm text-slate-400">Hardware fault; serial link down. Resync to recover.</p>
       </Card>
@@ -346,10 +290,10 @@ function PhaseCard({ state }) {
   }
   if (manual) {
     return (
-      <Card title="Perintah ESP32 saat ini" icon={Timer} className="border-amber-500/40">
-        <p className="font-display text-4xl font-bold text-amber-400">MANUAL OVERRIDE</p>
+      <Card title="Current active phase" icon={Timer} className="border-amber-500/40">
+        <p className="font-display text-5xl font-bold text-amber-400">Manual</p>
         <p className="mt-2 text-sm text-slate-400">
-          Stream hijau: {activeIds.length ? activeLabels : 'Tidak ada (Semua Merah)'}
+          FSM adaptif dijeda. Hijau aktif: <b className="text-slate-200">{activeLabel}</b>
         </p>
       </Card>
     )
@@ -364,7 +308,7 @@ function PhaseCard({ state }) {
   }
 
   const progress = isTransitioning && peakRef.current ? Math.round((clearanceRemaining / peakRef.current) * 100) : 0
-  const showSec = isTransitioning ? Math.ceil(clearanceRemaining) : (elapsed != null ? elapsed : null)
+  const showSec = isTransitioning ? Math.ceil(clearanceRemaining) : (countdownSec != null ? Math.ceil(countdownSec) : 0)
 
   return (
     <Card title="Current active phase" icon={Timer} right={<Badge color={greenStreams.length ? 'GREEN' : 'YELLOW'}>{activeLabel}</Badge>}>
@@ -374,17 +318,15 @@ function PhaseCard({ state }) {
           <p className="mt-2 text-sm text-slate-400">State: {master_state}</p>
         </div>
         <p className={`font-display text-7xl font-bold leading-none tabular-nums ${isTransitioning ? TONE.YELLOW.text : TONE.GREEN.text}`}>
-          {String(showSec != null ? showSec : 0).padStart(2, '0')}
+          {String(showSec).padStart(2, '0')}
           <span className="ml-1 text-2xl text-slate-500">s</span>
         </p>
       </div>
-      {isTransitioning ? (
+      {isTransitioning && (
         <div className="mt-5 h-1.5 overflow-hidden rounded-full bg-[#232c36]">
-          <div className="h-full rounded-full bg-emerald-400 transition-all duration-1000 ease-linear" style={{ width: `${progress}%` }} />
+          <div className="h-full rounded-full bg-amber-400 transition-all duration-300 ease-linear" style={{ width: `${progress}%` }} />
         </div>
-      ) : elapsed != null ? (
-        <p className="mt-3 text-xs text-slate-500">Elapsed: {elapsed}s · green set {activeLabel}</p>
-      ) : null}
+      )}
     </Card>
   )
 }
@@ -399,22 +341,22 @@ function HealthCard({ state }) {
     <Card title="System and hardware health" icon={Server} className="h-full">
       <div className="space-y-5">
         {showCpu && (
-          <>
+          <div>
             <div className="mb-2 flex items-center justify-between text-sm">
               <span className="flex items-center gap-2 text-slate-400"><Thermometer size={15} />CPU temperature</span>
               <span className={`font-semibold tabular-nums ${hot ? 'text-amber-400' : 'text-slate-100'}`}>{cpu.toFixed(1)}°C</span>
             </div>
             <Meter value={cpu} max={90} warn={70} />
-          </>
+          </div>
         )}
         {showRam && (
-          <>
+          <div>
             <div className="mb-2 flex items-center justify-between text-sm">
               <span className="flex items-center gap-2 text-slate-400"><MemoryStick size={15} />RAM usage</span>
               <span className="font-semibold tabular-nums text-slate-100">{ram.toFixed(1)}%</span>
             </div>
             <Meter value={ram} />
-          </>
+          </div>
         )}
       </div>
       <div className="mt-6 border-t border-[#232c36] pt-4">
@@ -437,9 +379,9 @@ function HealthCard({ state }) {
 function TrendCard() {
   return (
     <Card title="Traffic trend today">
-      <div className="h-48 flex flex-col items-center justify-center text-center">
+      <div className="flex h-48 flex-col items-center justify-center text-center">
         <p className="text-sm text-slate-500">No data</p>
-        <p className="text-xs text-slate-600 mt-1">No real-time trend source in backend telemetry.</p>
+        <p className="mt-1 text-xs text-slate-600">No real-time trend source in backend telemetry.</p>
       </div>
     </Card>
   )
@@ -474,19 +416,27 @@ function ActionsCard({ emergency, onToggle }) {
         {emergency ? <><RotateCcw size={22} />Resume adaptive mode</> : armed ? <><AlertTriangle size={22} />Press again to confirm</> : <><Siren size={22} />Emergency all-red</>}
       </button>
       <p className="mt-3 text-sm text-slate-500">
-        {emergency ? 'All lamps are red. Click to resume adaptive YOLO control.' : 'Forces every stream (S0–S7) to red on ESP32 immediately. Confirm within 3 seconds.'}
+        {emergency ? 'All lamps are red. Adaptive control resumes from the last phase.' : 'Forces every lamp to red immediately. Confirm within 3 seconds.'}
       </p>
     </Card>
   )
 }
 
+const LOG_COLOR = {
+  manual: 'text-violet-400',
+  fsm: 'text-sky-400',
+  net: 'text-emerald-400',
+  warn: 'text-amber-400',
+  emg: 'text-rose-400',
+}
+
 function LogsCard({ logs }) {
   return (
-    <Card title="Recent controller & ESP32 logs" icon={ScrollText} className="h-full">
+    <Card title="Recent logs" icon={ScrollText} className="h-full">
       <ul className="max-h-[230px] space-y-1 overflow-y-auto pr-1">
-        {logs.slice(0, 7).map((l, i) => (
+        {logs.slice(0, 12).map((l, i) => (
           <li key={`${l.t}-${i}`} className="flex items-start gap-3 rounded-lg px-2 py-1.5 text-sm hover:bg-[#1a222b]">
-            <Activity size={15} className="mt-0.5 shrink-0 text-sky-400" />
+            <Activity size={15} className={`mt-0.5 shrink-0 ${LOG_COLOR[l.kind] || 'text-sky-400'}`} />
             <span className="text-slate-300">{l.msg}</span>
             <span className="ml-auto shrink-0 tabular-nums text-slate-500">{l.t}</span>
           </li>
@@ -502,18 +452,21 @@ function LogsCard({ logs }) {
 function SignalHead({ color, onPick, disabled, label }) {
   return (
     <div className="flex flex-col items-center gap-2">
-      <span className="font-mono text-[11px] font-bold text-slate-500">S{streamId}</span>
       <div className="flex flex-col gap-1.5 rounded-xl border border-[#232c36] bg-[#0c1116] p-2">
         {['RED', 'YELLOW', 'GREEN'].map((c) => {
           const on = color === c
-          // ESP32 transisi YELLOW otomatis saat GREEN -> RED, jadi klik langsung hanya untuk RED & GREEN
-          const isYellowBtn = c === 'YELLOW'
-          const btnDisabled = disabled || isYellowBtn
+          const isYellow = c === 'YELLOW'
+          const btnDisabled = disabled || isYellow
           return (
             <button
-              key={c} type="button" disabled={disabled} onClick={() => onPick(c)}
-              aria-label={`${label}: ${c}`} aria-pressed={on}
-              className={`h-8 w-8 rounded-full border transition focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${disabled ? 'cursor-not-allowed' : 'hover:scale-110'}`}
+              key={c}
+              type="button"
+              disabled={btnDisabled}
+              onClick={() => onPick(c)}
+              title={isYellow ? 'Kuning otomatis saat transisi Hijau ke Merah' : `Set ${label} ke ${c}`}
+              aria-label={`${label}: ${c}`}
+              aria-pressed={on}
+              className={`h-8 w-8 rounded-full border transition focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${btnDisabled ? 'cursor-not-allowed' : 'hover:scale-110'}`}
               style={{
                 background: on ? TONE[c].hex : '#1a222b',
                 borderColor: on ? TONE[c].hex : '#2b3540',
@@ -529,40 +482,33 @@ function SignalHead({ color, onPick, disabled, label }) {
 }
 
 function ManualCard({ state, dispatch }) {
-  const [notice, setNotice] = useState(null)
-  useEffect(() => {
-    if (!notice) return
-    const t = setTimeout(() => setNotice(null), 4000)
-    return () => clearTimeout(t)
-  }, [notice])
-
   const { manual, emergency, signals, laneGroups, connected } = state
   const editable = manual && !emergency && connected
 
   const pick = (sid, color) => {
-    if (!editable) return
+    if (!editable || color === 'YELLOW') return
     dispatch({ type: 'manual-set', sid, color })
   }
 
   return (
     <Card
-      title="Kontrol lampu manual (Kirim ke ESP32)"
+      title="Kontrol lampu manual (ESP32)"
       icon={SlidersHorizontal}
       right={
         <div className="flex items-center gap-2">
           <button
-            onClick={() => { setNotice(null); dispatch({ type: 'manual-all' }) }}
+            onClick={() => dispatch({ type: 'manual-all' })}
             disabled={!editable}
             className="rounded-lg border border-[#2b3540] bg-[#1a222b] px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:bg-[#222c37] disabled:cursor-not-allowed disabled:opacity-40"
           >
             Semua merah
           </button>
           <button
-            role="switch" aria-checked={manual} disabled={emergency || !connected}
-            onClick={() => { setNotice(null); dispatch({ type: 'manual-toggle' }) }}
-            className={`rounded-lg px-3 py-1.5 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-40 ${
-              manual ? 'bg-amber-400 text-slate-900' : 'bg-sky-500/15 text-sky-300 hover:bg-sky-500/25'
-            }`}
+            role="switch"
+            aria-checked={manual}
+            disabled={emergency || !connected}
+            onClick={() => dispatch({ type: 'manual-toggle' })}
+            className={`rounded-lg px-3 py-1.5 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-40 ${manual ? 'bg-amber-400 text-slate-900' : 'bg-sky-500/15 text-sky-300 hover:bg-sky-500/25'}`}
           >
             {manual ? 'Mode manual aktif' : 'Aktifkan mode manual'}
           </button>
@@ -575,14 +521,9 @@ function ManualCard({ state, dispatch }) {
           : emergency
             ? 'PREEMPTION aktif, kontrol manual dikunci.'
             : manual
-              ? 'FSM adaptif dijeda. Klik bulatan lampu untuk mengubah warna.'
-              : 'Menampilkan status lampu otomatis. Aktifkan mode manual untuk mengubah lampu (FSM adaptif dijeda).'}
+              ? 'FSM adaptif dijeda. Klik Merah atau Hijau untuk mengirim CMD_SET_STREAM ke ESP32 (konflik dicek otomatis di Raspi).'
+              : 'Menampilkan status lampu otomatis dari ESP32. Aktifkan mode manual untuk mengubah lampu.'}
       </p>
-      {notice && (
-        <p role="alert" className="mb-4 flex items-start gap-2 rounded-lg bg-rose-500/10 px-3 py-2 text-sm text-rose-300 ring-1 ring-rose-500/30">
-          <AlertTriangle size={16} className="mt-0.5 shrink-0" />{notice}
-        </p>
-      )}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {laneGroups.map((arm, i) => {
           const streams = Array.isArray(arm.streams) ? arm.streams : []
@@ -590,11 +531,15 @@ function ManualCard({ state, dispatch }) {
           return (
             <div key={i} className="rounded-xl border border-[#232c36] bg-[#10161c] p-4">
               <h3 className="font-display text-lg font-bold text-slate-100">{label}</h3>
-              <div className="mt-3 flex gap-3">
+              <div className="mt-3 flex justify-around gap-3">
                 {streams.map((sid) => (
                   <SignalHead
-                    key={sid} label={`S${sid}`} color={signals[sid] ?? 'OFF'}
-                    disabled={!editable} onPick={(c) => pick(sid, c)} />
+                    key={sid}
+                    label={`S${sid}`}
+                    color={signals[sid] ?? 'OFF'}
+                    disabled={!editable}
+                    onPick={(c) => pick(sid, c)}
+                  />
                 ))}
               </div>
             </div>
@@ -606,7 +551,8 @@ function ManualCard({ state, dispatch }) {
 }
 
 /* ───────────── pages ───────────── */
-function Header({ state, wsConnected, right }) {
+
+function Header({ state, right }) {
   return (
     <header className="mb-6 flex flex-wrap items-center justify-between gap-4">
       <div className="flex items-center gap-3">
@@ -628,14 +574,17 @@ function Header({ state, wsConnected, right }) {
   )
 }
 
-function Dashboard({ state, dispatch, open, layout, setLayout, onConfig }) {
+function Dashboard({ state, dispatch, open, layout, setLayout, onConfig, onResync }) {
   return (
     <>
-      <Header state={state} right={
-        <button onClick={onConfig} className="flex items-center gap-2 rounded-lg bg-sky-500/20 px-3 py-1.5 text-sm font-semibold text-sky-300 ring-1 ring-sky-500/30">
-          <SlidersHorizontal size={16} />Konfigurasi
-        </button>
-      } />
+      <Header
+        state={state}
+        right={
+          <button onClick={onConfig} className="flex items-center gap-2 rounded-lg bg-sky-500/20 px-3 py-1.5 text-sm font-semibold text-sky-300 ring-1 ring-sky-500/30 hover:bg-sky-500/30">
+            <SlidersHorizontal size={16} />Konfigurasi
+          </button>
+        }
+      />
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <Card
           title="Intersection map"
@@ -668,10 +617,9 @@ function Dashboard({ state, dispatch, open, layout, setLayout, onConfig }) {
             {layout === 'intersection' ? <IntersectionDiagram state={state} /> : <ConstructionDiagram state={state} />}
           </button>
         </Card>
-        <div className="lg:col-span-4"><PhaseCard state={state} /></div>
-        <div className="lg:col-span-3 lg:row-span-2"><HealthCard state={state} wsConnected={wsConnected} /></div>
+        <div className="lg:col-span-4"><PhaseCard state={state} onResync={onResync} /></div>
+        <div className="lg:col-span-3 lg:row-span-2"><HealthCard state={state} /></div>
         <div className="lg:col-span-4"><ActionsCard emergency={state.emergency} onToggle={() => dispatch({ type: 'emergency' })} /></div>
-        <div className="lg:col-span-12"><StreamMatrixCard state={state} /></div>
         <div className="lg:col-span-12"><ManualCard state={state} dispatch={dispatch} /></div>
         <div className="lg:col-span-7"><TrendCard /></div>
         <div className="lg:col-span-5"><LogsCard logs={state.logs} /></div>
@@ -732,12 +680,11 @@ function CameraTile({ dir, state, feed, stale }) {
   )
 }
 
-function Monitoring({ state, back, feeds, connected, onConfig }) {
+function Monitoring({ state, back, feeds, connected, wsUrl, onConfig }) {
   return (
     <>
       <Header
         state={state}
-        wsConnected={wsConnected}
         right={
           <div className="flex items-center gap-2">
             <button onClick={back} className="flex items-center gap-2 rounded-lg border border-[#2b3540] bg-[#141a21] px-3 py-2 text-sm font-semibold text-slate-200 transition hover:bg-[#1b232c] focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400">
@@ -749,6 +696,9 @@ function Monitoring({ state, back, feeds, connected, onConfig }) {
           </div>
         }
       />
+      <p className={`mb-3 text-xs ${connected ? 'text-emerald-400' : 'text-slate-500'}`}>
+        WebSocket bridge: {connected ? `connected (${wsUrl})` : `waiting for ${wsUrl}`}
+      </p>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         {Object.keys(DIRS).map((d) => {
           const feed = feeds[d]
@@ -763,12 +713,20 @@ function Monitoring({ state, back, feeds, connected, onConfig }) {
 /* ───────────── app ───────────── */
 
 export default function App() {
-  const { status, config, setMode, setManualStream, setManualAll, preempt, resync, refreshConfig } = useBridge()
+  const {
+    wsUrl, status, config, feeds, wsConnected,
+    setMode, setManualStream, setManualAll, preempt, resync, refreshConfig, saveConfig,
+  } = useBridge()
   const [page, setPage] = useState('dashboard')
   const [layout, setLayout] = useState('intersection')
-  const { feeds, connected: cameraConnected } = useCameraFeeds()
+  const [clock, setClock] = useState(now)
 
-  const state = deriveState(status, config)
+  useEffect(() => {
+    const id = setInterval(() => setClock(now()), 1000)
+    return () => clearInterval(id)
+  }, [])
+
+  const state = deriveState(status, config, clock)
 
   const dispatch = (action) => {
     if (action.type === 'emergency') {
@@ -782,11 +740,36 @@ export default function App() {
     }
   }
 
-  const pageContent = page === 'dashboard'
-    ? <Dashboard state={state} dispatch={dispatch} open={() => setPage('monitor')} layout={layout} setLayout={setLayout} onConfig={() => setPage('config')} />
-    : page === 'monitor'
-    ? <Monitoring state={state} back={() => setPage('dashboard')} feeds={feeds} connected={cameraConnected} onConfig={() => setPage('config')} />
-    : <ConfigEditor state={state} page={page} onNavigate={setPage} onConfigSaved={() => refreshConfig()} />
+  const pageContent = page === 'dashboard' ? (
+    <Dashboard
+      state={state}
+      dispatch={dispatch}
+      open={() => setPage('monitor')}
+      layout={layout}
+      setLayout={setLayout}
+      onConfig={() => setPage('config')}
+      onResync={resync}
+    />
+  ) : page === 'monitor' ? (
+    <Monitoring
+      state={state}
+      back={() => setPage('dashboard')}
+      feeds={feeds}
+      connected={wsConnected}
+      wsUrl={wsUrl}
+      onConfig={() => setPage('config')}
+    />
+  ) : (
+    <ConfigEditor
+      state={state}
+      page={page}
+      onNavigate={setPage}
+      remoteConfig={config}
+      wsConnected={wsConnected}
+      onReloadConfig={refreshConfig}
+      onSaveConfig={saveConfig}
+    />
+  )
 
   return (
     <div className="min-h-screen bg-[#0c1116] p-4 font-sans text-slate-200 md:p-8">

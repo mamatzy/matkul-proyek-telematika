@@ -85,6 +85,17 @@ export function useBridge(customUrl) {
 
   useEffect(() => {
     let closed = false
+    let pollTimer = null
+
+    const startPoll = () => {
+      if (!pollTimer) pollTimer = setInterval(fetchStatusHttp, 1000)
+    }
+    const stopPoll = () => {
+      if (pollTimer) {
+        clearInterval(pollTimer)
+        pollTimer = null
+      }
+    }
 
     const rejectAllPending = (msg) => {
       for (const [, item] of pendingRef.current) {
@@ -102,6 +113,7 @@ export function useBridge(customUrl) {
       ws.onopen = () => {
         setWsConnected(true)
         setError(null)
+        stopPoll()
         reconnectDelayRef.current = 1000
         ws.send(JSON.stringify({ action: 'GET_CONFIG' }))
         ws.send(JSON.stringify({ action: 'GET_STATUS' }))
@@ -113,8 +125,8 @@ export function useBridge(customUrl) {
 
       ws.onclose = () => {
         setWsConnected(false)
-        setStatus(null)
         wsRef.current = null
+        startPoll()
         rejectAllPending('Koneksi WebSocket ke Raspberry Pi terputus')
         if (!closed) {
           const delay = reconnectDelayRef.current
@@ -193,6 +205,7 @@ export function useBridge(customUrl) {
 
     return () => {
       closed = true
+      stopPoll()
       if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current)
       rejectAllPending('Koneksi ditutup')
       wsRef.current?.close()

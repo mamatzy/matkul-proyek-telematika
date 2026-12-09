@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  Activity, AlertTriangle, ArrowLeft, Car, MemoryStick, RotateCcw,
+  Activity, AlertTriangle, ArrowLeft, Car, MemoryStick, Play, RotateCcw,
   ScrollText, Server, ShieldCheck, Siren, SlidersHorizontal, Thermometer,
   Timer, Video, Wifi, WifiOff,
 } from 'lucide-react'
@@ -38,10 +38,9 @@ function deriveState(status, config, clock) {
   const streams = Array.isArray(status?.streams) ? status.streams : []
   const manual = master_state === 'MANUAL'
   const emergency = master_state === 'PREEMPTION'
-  const isFault = master_state === 'FAULT' || health.esp32_online === false
+  const isFault = master_state === 'FAULT' || (connected && health.esp32_online === false)
   const isTransitioning = Boolean(status?.is_transitioning)
   const clearanceRemaining = Math.max(0, Number(status?.clearance_remaining_sec ?? 0))
-  const countdownSec = status?.countdown_sec != null ? Math.max(0, Number(status.countdown_sec)) : null
 
   const signals = {}
   const queues = {}
@@ -65,24 +64,20 @@ function deriveState(status, config, clock) {
   const laneGroups = Array.isArray(config?.lanes) && config.lanes.length ? config.lanes : DEFAULT_LANES
 
   const logs = (status?.logs || []).map((entry) => {
-    if (entry && typeof entry === 'object' && 'msg' in entry) {
-      return { t: entry.t || clock, msg: String(entry.msg), kind: entry.kind || 'fsm' }
-    }
-    const str = String(entry)
+    const str = typeof entry === 'string' ? entry : String(entry?.msg ?? entry)
     const m = str.match(/^\[([^\]]+)\]\s*(.*)$/s)
     return { t: m ? m[1] : clock, msg: m ? m[2] : str, kind: 'fsm' }
   })
 
   return {
     connected,
-    clock: status?.clock || clock,
+    clock,
     master_state,
     manual,
     emergency,
     isFault,
     isTransitioning,
     clearanceRemaining,
-    countdownSec,
     cpu: health.cpu_temp != null ? Number(health.cpu_temp) : null,
     ram: health.ram_pct != null ? Number(health.ram_pct) : null,
     esp32Online: Boolean(health.esp32_online),
@@ -249,8 +244,9 @@ function ConstructionDiagram({ state }) {
 }
 
 function PhaseCard({ state, onResync }) {
-  const { connected, master_state, manual, emergency, isFault, isTransitioning, clearanceRemaining, countdownSec, greenStreams, yellowStreams } = state
+  const { connected, master_state, manual, emergency, isFault, isTransitioning, clearanceRemaining, greenStreams, yellowStreams } = state
   const peakRef = useRef(null)
+  const stopwatchRef = useRef({ key: null, start: null })
 
   useEffect(() => {
     if (isTransitioning) {
@@ -259,6 +255,16 @@ function PhaseCard({ state, onResync }) {
       peakRef.current = null
     }
   }, [isTransitioning, clearanceRemaining])
+
+  const nowTs = Date.now()
+  const greenKey = greenStreams.slice().sort().join(',')
+  let elapsed = null
+  if (connected && !emergency && !manual && !isFault && !isTransitioning && greenStreams.length > 0) {
+    if (stopwatchRef.current.key !== greenKey) stopwatchRef.current = { key: greenKey, start: nowTs }
+    elapsed = Math.max(0, Math.floor((nowTs - stopwatchRef.current.start) / 1000))
+  } else if (stopwatchRef.current.key !== null) {
+    stopwatchRef.current = { key: null, start: null }
+  }
 
   const activeLabel = greenStreams.length ? greenStreams.map((s) => `S${s}`).join(' + ')
     : yellowStreams.length ? yellowStreams.map((s) => `S${s}`).join(' + ') : '—'
@@ -279,7 +285,7 @@ function PhaseCard({ state, onResync }) {
         className="border-rose-500/40"
         right={
           <button onClick={onResync} className="rounded-lg bg-rose-500/20 px-2.5 py-1 text-xs font-semibold text-rose-300 hover:bg-rose-500/30">
-            Resync ESP32
+            Resync HW
           </button>
         }
       >
@@ -292,9 +298,7 @@ function PhaseCard({ state, onResync }) {
     return (
       <Card title="Current active phase" icon={Timer} className="border-amber-500/40">
         <p className="font-display text-5xl font-bold text-amber-400">Manual</p>
-        <p className="mt-2 text-sm text-slate-400">
-          FSM adaptif dijeda. Hijau aktif: <b className="text-slate-200">{activeLabel}</b>
-        </p>
+        <p className="mt-2 text-sm text-slate-400">Adaptive FSM is paused. Active green: <b className="text-slate-200">{activeLabel}</b></p>
       </Card>
     )
   }
@@ -308,7 +312,7 @@ function PhaseCard({ state, onResync }) {
   }
 
   const progress = isTransitioning && peakRef.current ? Math.round((clearanceRemaining / peakRef.current) * 100) : 0
-  const showSec = isTransitioning ? Math.ceil(clearanceRemaining) : (countdownSec != null ? Math.ceil(countdownSec) : 0)
+  const showSec = isTransitioning ? Math.ceil(clearanceRemaining) : (elapsed != null ? elapsed : 0)
 
   return (
     <Card title="Current active phase" icon={Timer} right={<Badge color={greenStreams.length ? 'GREEN' : 'YELLOW'}>{activeLabel}</Badge>}>
@@ -322,11 +326,13 @@ function PhaseCard({ state, onResync }) {
           <span className="ml-1 text-2xl text-slate-500">s</span>
         </p>
       </div>
-      {isTransitioning && (
+      {isTransitioning ? (
         <div className="mt-5 h-1.5 overflow-hidden rounded-full bg-[#232c36]">
-          <div className="h-full rounded-full bg-amber-400 transition-all duration-300 ease-linear" style={{ width: `${progress}%` }} />
+          <div className="h-full rounded-full bg-emerald-400 transition-all duration-300 ease-linear" style={{ width: `${progress}%` }} />
         </div>
-      )}
+      ) : elapsed != null ? (
+        <p className="mt-3 text-xs text-slate-500">Elapsed: {elapsed}s · green set {activeLabel}</p>
+      ) : null}
     </Card>
   )
 }
@@ -422,21 +428,13 @@ function ActionsCard({ emergency, onToggle }) {
   )
 }
 
-const LOG_COLOR = {
-  manual: 'text-violet-400',
-  fsm: 'text-sky-400',
-  net: 'text-emerald-400',
-  warn: 'text-amber-400',
-  emg: 'text-rose-400',
-}
-
 function LogsCard({ logs }) {
   return (
     <Card title="Recent logs" icon={ScrollText} className="h-full">
       <ul className="max-h-[230px] space-y-1 overflow-y-auto pr-1">
-        {logs.slice(0, 12).map((l, i) => (
+        {logs.slice(0, 10).map((l, i) => (
           <li key={`${l.t}-${i}`} className="flex items-start gap-3 rounded-lg px-2 py-1.5 text-sm hover:bg-[#1a222b]">
-            <Activity size={15} className={`mt-0.5 shrink-0 ${LOG_COLOR[l.kind] || 'text-sky-400'}`} />
+            <Activity size={15} className="mt-0.5 shrink-0 text-sky-400" />
             <span className="text-slate-300">{l.msg}</span>
             <span className="ml-auto shrink-0 tabular-nums text-slate-500">{l.t}</span>
           </li>
@@ -455,18 +453,16 @@ function SignalHead({ color, onPick, disabled, label }) {
       <div className="flex flex-col gap-1.5 rounded-xl border border-[#232c36] bg-[#0c1116] p-2">
         {['RED', 'YELLOW', 'GREEN'].map((c) => {
           const on = color === c
-          const isYellow = c === 'YELLOW'
-          const btnDisabled = disabled || isYellow
           return (
             <button
               key={c}
               type="button"
-              disabled={btnDisabled}
-              onClick={() => onPick(c)}
-              title={isYellow ? 'Kuning otomatis saat transisi Hijau ke Merah' : `Set ${label} ke ${c}`}
+              disabled={disabled}
+              onClick={() => onPick(on ? 'OFF' : c)}
+              title={on ? `Matikan ${label} (OFF)` : `Set ${label} ke ${c}`}
               aria-label={`${label}: ${c}`}
               aria-pressed={on}
-              className={`h-8 w-8 rounded-full border transition focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${btnDisabled ? 'cursor-not-allowed' : 'hover:scale-110'}`}
+              className={`h-8 w-8 rounded-full border transition focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${disabled ? 'cursor-not-allowed' : 'hover:scale-110'}`}
               style={{
                 background: on ? TONE[c].hex : '#1a222b',
                 borderColor: on ? TONE[c].hex : '#2b3540',
@@ -486,7 +482,7 @@ function ManualCard({ state, dispatch }) {
   const editable = manual && !emergency && connected
 
   const pick = (sid, color) => {
-    if (!editable || color === 'YELLOW') return
+    if (!editable) return
     dispatch({ type: 'manual-set', sid, color })
   }
 
@@ -495,9 +491,23 @@ function ManualCard({ state, dispatch }) {
       title="Kontrol lampu manual (ESP32)"
       icon={SlidersHorizontal}
       right={
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
-            onClick={() => dispatch({ type: 'manual-all' })}
+            onClick={() => dispatch({ type: 'test-lamps' })}
+            disabled={!editable}
+            className="flex items-center gap-1.5 rounded-lg border border-[#2b3540] bg-[#1a222b] px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:bg-[#222c37] disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <Play size={13} />Test lampu
+          </button>
+          <button
+            onClick={() => dispatch({ type: 'manual-all', color: 'OFF' })}
+            disabled={!editable}
+            className="rounded-lg border border-[#2b3540] bg-[#1a222b] px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:bg-[#222c37] disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            Matikan semua
+          </button>
+          <button
+            onClick={() => dispatch({ type: 'manual-all', color: 'RED' })}
             disabled={!editable}
             className="rounded-lg border border-[#2b3540] bg-[#1a222b] px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:bg-[#222c37] disabled:cursor-not-allowed disabled:opacity-40"
           >
@@ -521,7 +531,7 @@ function ManualCard({ state, dispatch }) {
           : emergency
             ? 'PREEMPTION aktif, kontrol manual dikunci.'
             : manual
-              ? 'FSM adaptif dijeda. Klik Merah atau Hijau untuk mengirim CMD_SET_STREAM ke ESP32 (konflik dicek otomatis di Raspi).'
+              ? 'FSM adaptif dijeda. Klik bulatan lampu (Merah / Kuning / Hijau) untuk mengirim CMD_MANUAL_SET ke ESP32, atau klik ulang lampu menyala untuk OFF.'
               : 'Menampilkan status lampu otomatis dari ESP32. Aktifkan mode manual untuk mengubah lampu.'}
       </p>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -715,7 +725,7 @@ function Monitoring({ state, back, feeds, connected, wsUrl, onConfig }) {
 export default function App() {
   const {
     wsUrl, status, config, feeds, wsConnected,
-    setMode, setManualStream, setManualAll, preempt, resync, refreshConfig, saveConfig,
+    setMode, setManualStream, setManualAll, testLamps, preempt, resync, refreshConfig, saveConfig,
   } = useBridge()
   const [page, setPage] = useState('dashboard')
   const [layout, setLayout] = useState('intersection')
@@ -736,7 +746,9 @@ export default function App() {
     } else if (action.type === 'manual-set') {
       setManualStream(action.sid, action.color)
     } else if (action.type === 'manual-all') {
-      setManualAll('RED')
+      setManualAll(action.color || 'RED')
+    } else if (action.type === 'test-lamps') {
+      testLamps(true, 400)
     }
   }
 

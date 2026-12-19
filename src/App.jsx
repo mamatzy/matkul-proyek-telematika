@@ -639,34 +639,31 @@ function Dashboard({ state, dispatch, open, layout, setLayout, onConfig, onResyn
 }
 
 /* ───────────── camera monitoring ───────────── */
-
-function CameraTile({ dir, state, feed, stale }) {
+function CameraTile({ dir, state, feed }) {
   const { signals, queues, connected, laneGroups } = state
   const pos = CAM_POS[dir]
   const arm = laneGroups?.[pos]
   const sid = arm?.streams?.[0]
   const color = sid != null ? (signals[sid] ?? 'OFF') : 'OFF'
   const queue = sid != null ? queues[sid] : 0
-  const live = !!feed && !stale
-  const count = live ? feed.count : (connected ? Math.floor(queue) : 0)
-  const down = !live && !connected
+  const hasSnapshot = Boolean(feed && feed.image)
+  const count = hasSnapshot ? feed.count : (connected ? Math.floor(queue) : 0)
+  const down = !hasSnapshot && !connected
 
   return (
     <article className="group overflow-hidden rounded-2xl border border-[#232c36] bg-[#141a21]">
       <div className="relative aspect-video overflow-hidden bg-gradient-to-br from-[#10161c] to-[#1b242d]">
-        {live && feed.image ? (
+        {hasSnapshot ? (
           <img src={feed.image} alt={`Camera feed ${dir}`} className="absolute inset-0 h-full w-full object-cover" />
-        ) : null}
-
-        {!live && (
+        ) : (
           <div className="absolute inset-0 opacity-30 [background-image:linear-gradient(#2a3541_1px,transparent_1px),linear-gradient(90deg,#2a3541_1px,transparent_1px)] [background-size:32px_32px]" />
         )}
 
         <span className={`absolute left-3 top-3 flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-bold shadow ${down ? 'bg-amber-500/90 text-slate-900' : 'bg-rose-600 text-white'}`}>
-          <span className={`h-1.5 w-1.5 rounded-full bg-current ${down ? '' : 'animate-pulse'}`} />{down ? 'OFFLINE' : 'LIVE'}
+          <span className={`h-1.5 w-1.5 rounded-full bg-current ${down ? '' : 'animate-pulse'}`} />{down ? 'OFFLINE' : hasSnapshot ? 'SNAPSHOT' : 'WAITING'}
         </span>
         <span className="absolute right-3 top-3 rounded bg-black/40 px-1.5 py-0.5 text-xs tabular-nums text-slate-200 backdrop-blur-sm">
-          {state.clock}
+          {feed?.captured_at || state.clock}
         </span>
       </div>
 
@@ -710,11 +707,9 @@ function Monitoring({ state, back, feeds, connected, wsUrl, onConfig }) {
         WebSocket bridge: {connected ? `connected (${wsUrl})` : `waiting for ${wsUrl}`}
       </p>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        {Object.keys(DIRS).map((d) => {
-          const feed = feeds[d]
-          const stale = feed ? Date.now() - feed.ts > STALE_MS : false
-          return <CameraTile key={d} dir={d} state={state} feed={feed} stale={stale} />
-        })}
+        {Object.keys(DIRS).map((d) => (
+          <CameraTile key={d} dir={d} state={state} feed={feeds[d]} />
+        ))}
       </div>
     </>
   )

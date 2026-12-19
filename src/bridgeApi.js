@@ -45,8 +45,9 @@ export function useBridge(customUrl) {
 
   const wsRef = useRef(null)
   const reconnectTimerRef = useRef(null)
-  const reconnectDelayRef = useRef(1000)
+  const reconnectDelayRef = useRef(1500)
   const pendingRef = useRef(new Map())
+  const lastTelemetryTsRef = useRef(0)
 
   const sendAction = useCallback((action, payload = {}) => {
     const ws = wsRef.current
@@ -57,20 +58,43 @@ export function useBridge(customUrl) {
     return false
   }, [])
 
-  const fetchStatusHttp = useCallback(async () => {
-    try {
-      const res = await fetch(`${apiBase}/status`)
-      if (!res.ok) return
-      const json = await res.json()
-      const data = json.data ?? json
-      if (data && Array.isArray(data.streams)) setStatus(data)
-    } catch {
-      /* abaikan saat offline */
-    }
-  }, [apiBase])
+  const applyTelemetry = useCallback((data) => {
+    if (!data || !Array.isArray(data.streams)) return
+    const ts = Number(data.ts || 0)
+    // Tolak paket telat/basi agar state & timer tidak pernah loncat mundur
+    if (ts > 0 && ts < lastTelemetryTsRef.current) return
+    if (ts > 0) lastTelemetryTsRef.current = ts
+    setStatus(data)
+  }, [])
 
-  const fetchConfig = useCallback(async () => {
-    if (sendAction('GET_CONFIG')) return config
+  const mergeCameraSnapshot = useCallback((dir, m) => {
+    if (!DIRS[dir] || !m || !m.image) return
+    const incomingRawTs = Number(m.ts || 0)
+    const boxes = Array.isArray(m.boxes) ? m.boxes : []
+    const imgSrc = m.image.startsWith('data:') ? m.image : `data:image/jpeg;base64,${m.image}`
+
+    setFeeds((prev) => {
+      const existing = prev[dir]
+      if (existing && incomingRawTs > 0 && existing.rawTs && incomingRawTs < existing.rawTs) {
+        return prev
+      }
+      return {
+        ...prev,
+        [dir]: {
+          image: imgSrc,
+          width: m.width || 640,
+          height: m.height || 480,
+          boxes,
+          count: m.count ?? boxes.length,
+          captured_at: m.captured_at || existing?.captured_at || null,
+          rawTs: incomingRawTs || existing?.rawTs || 0,
+        },
+      }
+    })
+  }, [])
+
+  const refreshConfig = useCallback(async () => {
+    if (sendAction('GET_CONFIG')) return null
     try {
       const res = await fetch(`${apiBase}/config`)
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
@@ -81,19 +105,59 @@ export function useBridge(customUrl) {
       setError(e.message)
       return null
     }
-  }, [apiBase, config, sendAction])
+  }, [apiBase, sendAction])
 
   useEffect(() => {
     let closed = false
     let pollTimer = null
+    let pollAbort = null
 
-    const startPoll = () => {
-      if (!pollTimer) pollTimer = setInterval(fetchStatusHttp, 1000)
-    }
     const stopPoll = () => {
       if (pollTimer) {
         clearInterval(pollTimer)
         pollTimer = null
+      }
+      if (pollAbort) {
+        pollAbort.abort()
+        pollAbort = null
+      }
+    }
+
+    const fetchStatusOnce = async () => {
+      if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) return
+      if (pollAbort) pollAbort.abort()
+      pollAbort = new AbortController()
+      try {
+        const res = await fetch(`${apiBase}/status`, { signal: pollAbort.signal })
+        if (!res.ok) return
+        const json = await res.json()
+        applyTelemetry(json.data ?? json)
+      } catch {
+        /* abaikan saat dibatalkan/offline */
+      }
+    }
+
+    const fetchCamerasOnce = async () => {
+      try {
+        const res = await fetch(`${apiBase}/cameras`)
+        if (!res.ok) return
+        const json = await res.json()
+        const snaps = json.data ?? {}
+        if (!snaps || typeof snaps !== 'object') return
+        for (const [dir, m] of Object.entries(snaps)) {
+          mergeCameraSnapshot(dir, m)
+        }
+      } catch {
+        /* abaikan saat offline */
+      }
+    }
+
+    const startPoll = () => {
+      if (!pollTimer) {
+        pollTimer = setInterval(() => {
+          fetchStatusOnce()
+          fetchCamerasOnce()
+        }, 1500)
       }
     }
 
@@ -107,30 +171,38 @@ export function useBridge(customUrl) {
 
     const connect = () => {
       if (closed) return
+      if (wsRef.current && (wsRef.current.readyState === WebSocket.OPEN || wsRef.current.readyState === WebSocket.CONNECTING)) {
+        return
+      }
+
       const ws = new WebSocket(url)
       wsRef.current = ws
 
       ws.onopen = () => {
+        if (closed) {
+          ws.close()
+          return
+        }
         setWsConnected(true)
         setError(null)
         stopPoll()
-        reconnectDelayRef.current = 1000
-        ws.send(JSON.stringify({ action: 'GET_CONFIG' }))
-        ws.send(JSON.stringify({ action: 'GET_STATUS' }))
+        reconnectDelayRef.current = 1500
       }
 
       ws.onerror = () => {
-        ws.close()
+        if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
+          ws.close()
+        }
       }
 
       ws.onclose = () => {
+        if (wsRef.current === ws) wsRef.current = null
         setWsConnected(false)
-        wsRef.current = null
-        startPoll()
         rejectAllPending('Koneksi WebSocket ke Raspberry Pi terputus')
         if (!closed) {
+          startPoll()
           const delay = reconnectDelayRef.current
-          reconnectDelayRef.current = Math.min(delay * 2, 5000)
+          reconnectDelayRef.current = Math.min(delay * 2, 8000)
           reconnectTimerRef.current = setTimeout(connect, delay)
         }
       }
@@ -140,25 +212,22 @@ export function useBridge(customUrl) {
           const m = JSON.parse(e.data)
           if (!m || typeof m !== 'object') return
 
-          // Broadcast telemetry dari web_bridge.py (setiap 0.25s)
-          if (m.type === 'telemetry' && Array.isArray(m.streams)) {
-            setStatus(m)
+          if (m.type === 'telemetry') {
+            applyTelemetry(m)
             return
           }
 
-          // Broadcast config terbaru
           if (m.type === 'config' && m.data) {
             setConfig(m.data)
             return
           }
 
-          // Balasan langsung atas perintah action
           if (m.type === 'response') {
             if (m.action === 'GET_CONFIG' && m.ok && m.data) {
               setConfig(m.data)
             }
             if (m.action === 'GET_STATUS' && m.ok && m.data) {
-              setStatus(m.data)
+              applyTelemetry(m.data)
             }
             if (m.request_id && pendingRef.current.has(m.request_id)) {
               const item = pendingRef.current.get(m.request_id)
@@ -176,22 +245,8 @@ export function useBridge(customUrl) {
             return
           }
 
-          // Feed kamera YOLO (jika dikirim lewat WS)
           if (m.dir && DIRS[m.dir]) {
-            const boxes = Array.isArray(m.boxes) ? m.boxes : []
-            setFeeds((prev) => ({
-              ...prev,
-              [m.dir]: {
-                image: m.image
-                  ? (m.image.startsWith('data:') ? m.image : `data:image/jpeg;base64,${m.image}`)
-                  : null,
-                width: m.width || 1280,
-                height: m.height || 720,
-                boxes,
-                count: m.count ?? boxes.length,
-                ts: Date.now(),
-              },
-            }))
+            mergeCameraSnapshot(m.dir, m)
           }
         } catch {
           /* abaikan pesan rusak */
@@ -199,8 +254,8 @@ export function useBridge(customUrl) {
       }
     }
 
-    fetchConfig()
-    fetchStatusHttp()
+    // Ambil snapshot kamera & config awal sekali, lalu buka 1 koneksi WebSocket permanen
+    fetchCamerasOnce()
     connect()
 
     return () => {
@@ -208,9 +263,13 @@ export function useBridge(customUrl) {
       stopPoll()
       if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current)
       rejectAllPending('Koneksi ditutup')
-      wsRef.current?.close()
+      if (wsRef.current) {
+        const ws = wsRef.current
+        wsRef.current = null
+        ws.close()
+      }
     }
-  }, [url, fetchConfig, fetchStatusHttp])
+  }, [url, apiBase, applyTelemetry, mergeCameraSnapshot])
 
   const setMode = useCallback(async (mode) => {
     if (sendAction('SET_MODE', { mode })) return
@@ -281,7 +340,6 @@ export function useBridge(customUrl) {
       })
     }
 
-    // Fallback HTTP POST /api/config jika WS sedang reconnect
     return fetch(`${apiBase}/config`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -310,7 +368,7 @@ export function useBridge(customUrl) {
     testLamps,
     preempt,
     resync,
-    refreshConfig: fetchConfig,
+    refreshConfig,
     saveConfig,
   }
 }

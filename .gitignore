@@ -24,5 +24,6 @@ dist-ssr
 *.sln
 *.sw?
 
+command-center-DESIGN.md
 
 .kilo/

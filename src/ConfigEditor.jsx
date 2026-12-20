@@ -8,13 +8,7 @@ import {
   ensurePairConsistency, isIntercardinal, isSetSafe, normalizeConfig, pairedPartner,
   serializeConfig, syncLanes, syncPairedLaneCounts, validateDraft,
 } from './configEditorUtils.js'
-
-const STEP_TITLES = [
-  'Octagon Layout',
-  'Conflict Matrix',
-  'Fallback Sequence',
-  'Physical & Defaults',
-]
+import { COPY } from './i18n.js'
 
 function Banner({ kind = 'info', children }) {
   const styles = {
@@ -68,12 +62,11 @@ function TextField({ label, value, onChange }) {
   )
 }
 
-/* Underline tabs per Ember Studio spec */
-function StepTabs({ steps, current, onSelect, warnings }) {
+function StepTabs({ steps, current, onSelect, warnings, t }) {
   return (
     <div
       role="tablist"
-      aria-label="Configuration steps"
+      aria-label={t.stepsAria}
       className="mb-6 flex gap-1 overflow-x-auto border-b"
       style={{ borderColor: 'var(--border)' }}
     >
@@ -97,11 +90,11 @@ function StepTabs({ steps, current, onSelect, warnings }) {
             <span>{title}</span>
             {warnings[i] ? (
               <span
-                aria-label="Warning"
+                aria-label={t.warnTag}
                 className="rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase"
                 style={{ backgroundColor: 'var(--sig-yellow-bg)', color: 'var(--sig-yellow-fg)' }}
               >
-                Warn
+                {t.warnTag}
               </span>
             ) : null}
           </button>
@@ -112,7 +105,7 @@ function StepTabs({ steps, current, onSelect, warnings }) {
 }
 
 /* ───────── Step 1: Octagon Layout ───────── */
-function Octagon({ meta, onTogglePort }) {
+function Octagon({ meta, onTogglePort, t }) {
   const V = {
     0: [130, 70], 1: [230, 70], 2: [290, 130], 3: [290, 230],
     4: [230, 290], 5: [130, 290], 6: [70, 230], 7: [70, 130],
@@ -151,7 +144,7 @@ function Octagon({ meta, onTogglePort }) {
   }
 
   return (
-    <svg viewBox="0 0 360 360" className="mx-auto w-full max-w-[340px]" role="img" aria-label="Octagon stream layout selector">
+    <svg viewBox="0 0 360 360" className="mx-auto w-full max-w-[340px]" role="img" aria-label={t.octagonAria}>
       <polygon
         points={`${V[0][0]},${V[0][1]} ${V[1][0]},${V[1][1]} ${V[2][0]},${V[2][1]} ${V[3][0]},${V[3][1]} ${V[4][0]},${V[4][1]} ${V[5][0]},${V[5][1]} ${V[6][0]},${V[6][1]} ${V[7][0]},${V[7][1]}`}
         fill="none"
@@ -175,7 +168,7 @@ function Octagon({ meta, onTogglePort }) {
             role="button"
             tabIndex={0}
             aria-pressed={enabled}
-            aria-label={`Toggle stream S${panel.p} (${enabled ? 'enabled' : 'disabled'})`}
+            aria-label={t.toggleStreamAria(panel.p, enabled)}
             x1={x1}
             y1={y1}
             x2={x2}
@@ -228,7 +221,7 @@ function Octagon({ meta, onTogglePort }) {
   )
 }
 
-function StepLayout({ draft, setDraft, onStructural }) {
+function StepLayout({ draft, setDraft, onStructural, t }) {
   const meta = draft._ui_meta
   const enabledPorts = meta.ports.filter((p) => p.enabled)
   const n = enabledPorts.length
@@ -245,7 +238,7 @@ function StepLayout({ draft, setDraft, onStructural }) {
   const togglePort = (p) => {
     const enabled = meta.ports[p].enabled
     if (enabled && n <= 2) {
-      setMsg('At least 2 streams must remain active.')
+      setMsg(t.minTwoError)
       return
     }
     setMsg(null)
@@ -274,14 +267,14 @@ function StepLayout({ draft, setDraft, onStructural }) {
   const toggleRotatePort = (p) => {
     if (!isIntercardinal(p)) return
     if (!meta.ports[p]?.enabled) {
-      setMsg('Enable this stream before unfolding it.')
+      setMsg(t.enableFirstError)
       return
     }
     const nextPort = adjacentPort(p)
     const nextActive = meta.ports[nextPort]?.enabled
     const willUnfold = !meta.rotatedPorts?.[String(p)]
     if (willUnfold && !nextActive) {
-      setMsg(`Unfolding requires the adjacent cardinal stream (S${nextPort}) to be enabled first.`)
+      setMsg(t.unfoldNeedPartner(nextPort))
       return
     }
     setMsg(null)
@@ -311,7 +304,7 @@ function StepLayout({ draft, setDraft, onStructural }) {
   return (
     <div className="space-y-4">
       <p className="text-sm" style={{ color: 'var(--fg-secondary)' }}>
-        Active streams: <strong className="font-mono font-semibold" style={{ color: 'var(--fg)' }}>{n} / 8</strong> (minimum 2). Click or press Enter on an octagon bar to toggle it. Intercardinal streams (S1, S3, S5, S7) can unfold onto their adjacent cardinal axis.
+        {t.layoutSummary(n)}
       </p>
       {msg && (
         <Banner kind="warn">
@@ -322,9 +315,9 @@ function StepLayout({ draft, setDraft, onStructural }) {
       <div className="grid grid-cols-1 gap-4 md:gap-6 lg:grid-cols-2">
         <div className="rounded-xl p-4" style={{ backgroundColor: 'var(--bg)' }}>
           <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide" style={{ color: 'var(--fg-secondary)' }}>
-            Octagon Ports
+            {t.octagonPorts}
           </p>
-          <Octagon meta={meta} onTogglePort={togglePort} />
+          <Octagon meta={meta} onTogglePort={togglePort} t={t} />
         </div>
         <div className="space-y-2">
           {enabledPorts.map(({ port }) => {
@@ -338,19 +331,19 @@ function StepLayout({ draft, setDraft, onStructural }) {
                 style={{ backgroundColor: 'var(--surface-raised)' }}
               >
                 <div>
-                  <p className="font-mono text-sm font-semibold" style={{ color: 'var(--fg)' }}>Stream S{port}</p>
+                  <p className="font-mono text-sm font-semibold" style={{ color: 'var(--fg)' }}>{t.streamTitle(port)}</p>
                   {partner != null && (
                     <p className="text-xs font-semibold" style={{ color: 'var(--primary-text)' }}>
-                      Paired with S{partner}
+                      {t.pairedWith(partner)}
                     </p>
                   )}
                 </div>
                 <div className="flex flex-wrap items-center gap-3">
                   <div className="flex items-center gap-1.5">
-                    <span className="text-xs" style={{ color: 'var(--fg-secondary)' }}>Lanes</span>
+                    <span className="text-xs" style={{ color: 'var(--fg-secondary)' }}>{t.lanes}</span>
                     <button
                       type="button"
-                      aria-label={`Decrease lanes for S${port}`}
+                      aria-label={t.decLanes(port)}
                       onClick={() => setLanesCount(port, (draft.streams[port]?.lane_count || 1) - 1)}
                       className="ember-btn-secondary flex h-10 w-10 items-center justify-center sm:h-8 sm:w-8"
                     >
@@ -361,7 +354,7 @@ function StepLayout({ draft, setDraft, onStructural }) {
                     </span>
                     <button
                       type="button"
-                      aria-label={`Increase lanes for S${port}`}
+                      aria-label={t.incLanes(port)}
                       onClick={() => setLanesCount(port, (draft.streams[port]?.lane_count || 1) + 1)}
                       className="ember-btn-secondary flex h-10 w-10 items-center justify-center sm:h-8 sm:w-8"
                     >
@@ -379,14 +372,14 @@ function StepLayout({ draft, setDraft, onStructural }) {
                           : undefined
                       }
                     >
-                      {unfolded ? 'Fold back' : 'Unfold (+45°)'}
+                      {unfolded ? t.foldBack : t.unfold}
                     </button>
                   )}
                 </div>
               </div>
             )
           })}
-          {n === 0 && <p className="text-sm" style={{ color: 'var(--fg-secondary)' }}>No active streams selected.</p>}
+          {n === 0 && <p className="text-sm" style={{ color: 'var(--fg-secondary)' }}>{t.noActiveStreams}</p>}
         </div>
       </div>
     </div>
@@ -394,7 +387,7 @@ function StepLayout({ draft, setDraft, onStructural }) {
 }
 
 /* ───────── Step 2: Conflict Matrix ───────── */
-function StepConflictMatrix({ draft, setDraft, onEdited }) {
+function StepConflictMatrix({ draft, setDraft, onEdited, t }) {
   const meta = draft._ui_meta
   const enabledPorts = meta.ports.filter((p) => p.enabled)
   const activeIds = enabledPorts.map((p) => p.port)
@@ -435,17 +428,17 @@ function StepConflictMatrix({ draft, setDraft, onEdited }) {
       {unreviewed.length > 0 && (
         <Banner kind="warn">
           <AlertTriangle size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
-          <span>{unreviewed.length} stream pairs not yet reviewed (non-blocking).</span>
+          <span>{t.unreviewedWarn(unreviewed.length)}</span>
         </Banner>
       )}
       {isolated.length > 0 && (
         <Banner kind="warn">
           <AlertTriangle size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
-          <span>Isolated streams missing from maximal safe sets: {isolated.map((i) => `S${i}`).join(', ')} (non-blocking).</span>
+          <span>{t.isolatedWarn(isolated.map((i) => `S${i}`).join(', '))}</span>
         </Banner>
       )}
       <p className="text-sm" style={{ color: 'var(--fg-secondary)' }}>
-        Symmetric 8x8 matrix. Click or press Enter on an active cell to toggle 0 (Safe) and 1 (Conflict) on both sides of the diagonal. Inactive streams remain locked to 1.
+        {t.matrixDesc}
       </p>
       <div className="overflow-x-auto">
         <table className="min-w-full border-collapse text-sm">
@@ -514,7 +507,7 @@ function StepConflictMatrix({ draft, setDraft, onEdited }) {
                             onMouseEnter={() => setHover({ i, j })}
                             onMouseLeave={() => setHover(null)}
                             onClick={() => togglePair(i, j)}
-                            aria-label={`Stream S${i} and S${j}: ${val === 0 ? 'safe' : 'conflict'}. Click to toggle.`}
+                            aria-label={t.matrixAria(i, j, val === 0)}
                             className="inline-flex h-10 w-10 items-center justify-center rounded font-mono text-xs font-semibold transition sm:h-9 sm:w-9"
                             style={{ ...cellStyle, outline: hl ? '2px solid var(--primary)' : undefined }}
                           >
@@ -531,14 +524,14 @@ function StepConflictMatrix({ draft, setDraft, onEdited }) {
         </table>
       </div>
       <p className="text-xs" style={{ color: 'var(--fg-secondary)' }}>
-        The saved matrix is always 8x8. Inactive stream rows and columns are padded with conflict (1) and diagonal entries stay 0.
+        {t.matrixFootnote}
       </p>
     </div>
   )
 }
 
 /* ───────── Step 3: Fallback Sequence ───────── */
-function StepFallbackSequence({ draft, setDraft, onEdited }) {
+function StepFallbackSequence({ draft, setDraft, onEdited, t }) {
   const meta = draft._ui_meta
   const enabledPorts = meta.ports.filter((p) => p.enabled)
   const activeIds = enabledPorts.map((p) => p.port)
@@ -579,11 +572,11 @@ function StepFallbackSequence({ draft, setDraft, onEdited }) {
   return (
     <div className="space-y-4">
       <Banner kind="info">
-        <span>Maximal safe green sets computed from Step 2 (Bron-Kerbosch): <strong className="font-semibold" style={{ color: 'var(--fg)' }}>{maximal.length}</strong>.</span>
+        <span>{t.safeSetsInfo(maximal.length)}</span>
       </Banner>
 
       <div>
-        <p className="mb-2 text-sm font-semibold" style={{ color: 'var(--fg)' }}>Add phase from maximal safe sets</p>
+        <p className="mb-2 text-sm font-semibold" style={{ color: 'var(--fg)' }}>{t.addPhaseLabel}</p>
         <div className="flex flex-wrap gap-2">
           {maximal.map((set, idx) => (
             <button
@@ -601,7 +594,7 @@ function StepFallbackSequence({ draft, setDraft, onEdited }) {
             </button>
           ))}
           {maximal.length === 0 && (
-            <span className="text-sm" style={{ color: 'var(--fg-secondary)' }}>No safe sets available. Check active streams and conflict matrix.</span>
+            <span className="text-sm" style={{ color: 'var(--fg-secondary)' }}>{t.noSafeSets}</span>
           )}
         </div>
       </div>
@@ -609,12 +602,17 @@ function StepFallbackSequence({ draft, setDraft, onEdited }) {
       {missing.length > 0 && (
         <Banner kind="warn">
           <AlertTriangle size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
-          <span>Streams not covered in any fallback phase: {missing.map((i) => `S${i}`).join(', ')} (non-blocking).</span>
+          <span>{t.missingStreamsWarn(missing.map((i) => `S${i}`).join(', '))}</span>
         </Banner>
       )}
 
       <div className="space-y-2">
-        <p className="text-sm font-semibold" style={{ color: 'var(--fg)' }}>Fallback timeline</p>
+        <div>
+          <p className="text-sm font-semibold" style={{ color: 'var(--fg)' }}>{t.fallbackTitle}</p>
+          <p className="mt-0.5 text-sm" style={{ color: 'var(--fg-secondary)' }}>
+            {t.fallbackDesc}
+          </p>
+        </div>
         {phases.map((ph, idx) => {
           const safe = isSetSafe(draft.conflict_matrix, ph.active_streams || [])
           return (
@@ -627,12 +625,12 @@ function StepFallbackSequence({ draft, setDraft, onEdited }) {
                   : { backgroundColor: 'var(--sig-red-bg)', borderLeft: '3px solid var(--sig-red)' }
               }
             >
-              <span className="text-sm font-semibold" style={{ color: 'var(--fg)' }}>Phase {idx + 1}</span>
+              <span className="text-sm font-semibold" style={{ color: 'var(--fg)' }}>{t.phaseLabel(idx + 1)}</span>
               <span className="font-mono text-xs font-semibold" style={{ color: 'var(--fg-secondary)' }}>
                 [{(ph.active_streams || []).map((s) => `S${s}`).join(', ')}]
               </span>
               <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--fg)' }}>
-                <span>Duration</span>
+                <span>{t.duration}</span>
                 <input
                   type="number"
                   min={1}
@@ -642,13 +640,13 @@ function StepFallbackSequence({ draft, setDraft, onEdited }) {
                 />
                 <span>s</span>
               </label>
-              {!safe && <span className="text-xs font-semibold" style={{ color: 'var(--sig-red-fg)' }}>Conflicting streams</span>}
+              {!safe && <span className="text-xs font-semibold" style={{ color: 'var(--sig-red-fg)' }}>{t.conflicting}</span>}
               <div className="ml-auto flex gap-1.5">
                 <button
                   type="button"
                   onClick={() => movePhase(idx, -1)}
                   disabled={idx === 0}
-                  aria-label={`Move phase ${idx + 1} up`}
+                  aria-label={t.moveUp(idx + 1)}
                   className="ember-btn-secondary flex h-10 w-10 items-center justify-center disabled:opacity-40 sm:h-8 sm:w-8"
                 >
                   <ArrowUp size={14} aria-hidden="true" />
@@ -657,7 +655,7 @@ function StepFallbackSequence({ draft, setDraft, onEdited }) {
                   type="button"
                   onClick={() => movePhase(idx, 1)}
                   disabled={idx === phases.length - 1}
-                  aria-label={`Move phase ${idx + 1} down`}
+                  aria-label={t.moveDown(idx + 1)}
                   className="ember-btn-secondary flex h-10 w-10 items-center justify-center disabled:opacity-40 sm:h-8 sm:w-8"
                 >
                   <ArrowDown size={14} aria-hidden="true" />
@@ -665,7 +663,7 @@ function StepFallbackSequence({ draft, setDraft, onEdited }) {
                 <button
                   type="button"
                   onClick={() => removePhase(idx)}
-                  aria-label={`Delete phase ${idx + 1}`}
+                  aria-label={t.deletePhase(idx + 1)}
                   className="flex h-10 w-10 items-center justify-center rounded-lg border sm:h-8 sm:w-8"
                   style={{ borderColor: 'var(--sig-red-border)', backgroundColor: 'var(--sig-red-bg)', color: 'var(--sig-red-fg)' }}
                 >
@@ -677,7 +675,7 @@ function StepFallbackSequence({ draft, setDraft, onEdited }) {
         })}
         {phases.length === 0 && (
           <p className="rounded-xl px-4 py-4 text-sm" style={{ backgroundColor: 'var(--surface-raised)', color: 'var(--fg-secondary)' }}>
-            No fallback phases added yet. Select a safe set above to create the first phase.
+            {t.noPhases}
           </p>
         )}
       </div>
@@ -686,7 +684,7 @@ function StepFallbackSequence({ draft, setDraft, onEdited }) {
 }
 
 /* ───────── Step 4: Physical & Defaults + Map Picker ───────── */
-function MapDistanceModal({ open, onClose, onApply }) {
+function MapDistanceModal({ open, onClose, onApply, t }) {
   const mapRef = useRef(null)
   const leafletRef = useRef(null)
   const [pts, setPts] = useState([])
@@ -734,9 +732,9 @@ function MapDistanceModal({ open, onClose, onApply }) {
     map.on('click', (e) => {
       setPts((p) => (p.length >= 2 ? [e.latlng] : [...p, e.latlng]))
     })
-    const t = setTimeout(() => map.invalidateSize(), 50)
+    const timer = setTimeout(() => map.invalidateSize(), 50)
     return () => {
-      clearTimeout(t)
+      clearTimeout(timer)
       map.remove()
       mapRef.current = null
     }
@@ -776,19 +774,19 @@ function MapDistanceModal({ open, onClose, onApply }) {
       >
         <div className="mb-3 flex items-center justify-between gap-3">
           <h3 id="map-modal-title" className="type-h4" style={{ color: 'var(--fg)' }}>
-            Measure geodesic distance
+            {t.mapModalTitle}
           </h3>
           <button
             type="button"
             onClick={handleClose}
-            aria-label="Close map modal"
+            aria-label={t.mapCloseAria}
             className="ember-btn-ghost flex h-10 w-10 items-center justify-center sm:h-9 sm:w-9"
           >
             <X size={18} aria-hidden="true" />
           </button>
         </div>
         <p className="mb-3 text-sm" style={{ color: 'var(--fg-secondary)' }}>
-          Click two points on the map to calculate the distance in meters.
+          {t.mapModalDesc}
         </p>
         <div
           id="cfg-map"
@@ -798,20 +796,20 @@ function MapDistanceModal({ open, onClose, onApply }) {
           {!ready && (
             <div className="flex h-full items-center justify-center text-sm" style={{ color: 'var(--fg-secondary)' }}>
               <Loader2 className="mr-2 animate-spin" size={18} aria-hidden="true" />
-              Loading map...
+              {t.mapLoading}
             </div>
           )}
         </div>
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
           <div className="text-sm" style={{ color: 'var(--fg)' }}>
-            Distance:{' '}
+            {t.mapDistance}:{' '}
             <strong className="font-mono font-semibold" style={{ color: 'var(--primary-text)' }}>
-              {dist != null ? `${dist.toFixed(2)} m` : 'Select 2 points'}
+              {dist != null ? `${dist.toFixed(2)} m` : t.mapSelectTwo}
             </strong>
           </div>
           <div className="flex gap-2">
             <button type="button" onClick={() => setPts([])} className="ember-btn-secondary min-h-[40px] px-3.5 text-sm">
-              Reset points
+              {t.mapReset}
             </button>
             <button
               type="button"
@@ -822,7 +820,7 @@ function MapDistanceModal({ open, onClose, onApply }) {
               disabled={dist == null}
               className="ember-btn-primary min-h-[40px] px-4 text-sm disabled:opacity-45"
             >
-              Apply distance
+              {t.mapApply}
             </button>
           </div>
         </div>
@@ -831,7 +829,7 @@ function MapDistanceModal({ open, onClose, onApply }) {
   )
 }
 
-function StepPhysicalDefaults({ draft, setDraft }) {
+function StepPhysicalDefaults({ draft, setDraft, t }) {
   const [openMap, setOpenMap] = useState(false)
   const [openDef, setOpenDef] = useState(false)
   const set = (k) => (v) => setDraft((d) => ({ ...d, [k]: v }))
@@ -840,7 +838,10 @@ function StepPhysicalDefaults({ draft, setDraft }) {
   return (
     <div className="space-y-4">
       <div className="rounded-xl p-5" style={{ backgroundColor: 'var(--surface-raised)' }}>
-        <h3 className="mb-3 text-sm font-semibold" style={{ color: 'var(--fg)' }}>Physical Parameters</h3>
+        <h3 className="mb-1 text-sm font-semibold" style={{ color: 'var(--fg)' }}>{t.physicalTitle}</h3>
+        <p className="mb-4 text-sm" style={{ color: 'var(--fg-secondary)' }}>
+          {t.physicalDesc}
+        </p>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="flex flex-col gap-1.5 text-sm">
             <label htmlFor="conflict-zone-meter" className="font-semibold" style={{ color: 'var(--fg)' }}>
@@ -863,18 +864,18 @@ function StepPhysicalDefaults({ draft, setDraft }) {
                 style={{ backgroundColor: 'var(--surface)' }}
               >
                 <MapPin size={15} aria-hidden="true" />
-                Pick on map
+                {t.pickOnMap}
               </button>
             </div>
           </div>
           <NumberField label="vehicle_speed_kmh" suffix="km/h" value={draft.vehicle_speed_kmh} min={0.1} step={0.1} onChange={set('vehicle_speed_kmh')} />
         </div>
         <div className="mt-4 rounded-lg px-4 py-2.5 text-sm" style={{ backgroundColor: 'var(--surface)', color: 'var(--fg)' }}>
-          Preview clearance time:{' '}
+          {t.clearancePreview}:{' '}
           <strong className="font-mono font-semibold" style={{ color: 'var(--primary-text)' }}>
             {clr != null ? `${clr.toFixed(2)} s` : 'n/a'}
           </strong>
-          <span style={{ color: 'var(--fg-secondary)' }}> (distance / speed)</span>
+          <span style={{ color: 'var(--fg-secondary)' }}> {t.clearanceFormula}</span>
         </div>
       </div>
 
@@ -886,19 +887,24 @@ function StepPhysicalDefaults({ draft, setDraft }) {
           className="flex min-h-[48px] w-full items-center justify-between px-5 py-3 text-left text-sm font-semibold"
           style={{ color: 'var(--fg)' }}
         >
-          <span>Default Controller Parameters</span>
+          <span>{t.defaultsTitle}</span>
           {openDef ? <ChevronDown size={18} aria-hidden="true" /> : <ChevronRight size={18} aria-hidden="true" />}
         </button>
         {openDef && (
-          <div className="grid grid-cols-1 gap-4 border-t p-5 sm:grid-cols-2 lg:grid-cols-3" style={{ borderColor: 'var(--border)' }}>
-            <NumberField label="min_green" value={draft.min_green} min={1} onChange={set('min_green')} />
-            <NumberField label="max_extra_green" value={draft.max_extra_green} min={0} onChange={set('max_extra_green')} />
-            <NumberField label="y_sec" value={draft.y_sec} min={0} step={0.1} onChange={set('y_sec')} />
-            <NumberField label="saturation_headway_sec" value={draft.saturation_headway_sec} min={0.1} step={0.1} onChange={set('saturation_headway_sec')} />
-            <NumberField label="re_evaluate_interval_sec" value={draft.re_evaluate_interval_sec} min={0.1} step={0.1} onChange={set('re_evaluate_interval_sec')} />
-            <NumberField label="yolo_poll_interval_sec" value={draft.yolo_poll_interval_sec} min={0.1} step={0.1} onChange={set('yolo_poll_interval_sec')} />
-            <TextField label="serial_port" value={draft.serial_port} onChange={set('serial_port')} />
-            <NumberField label="baud_rate" value={draft.baud_rate} min={1} onChange={set('baud_rate')} />
+          <div className="space-y-4 border-t p-5" style={{ borderColor: 'var(--border)' }}>
+            <p className="text-sm" style={{ color: 'var(--fg-secondary)' }}>
+              {t.defaultsDesc}
+            </p>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <NumberField label="min_green" value={draft.min_green} min={1} onChange={set('min_green')} />
+              <NumberField label="max_extra_green" value={draft.max_extra_green} min={0} onChange={set('max_extra_green')} />
+              <NumberField label="y_sec" value={draft.y_sec} min={0} step={0.1} onChange={set('y_sec')} />
+              <NumberField label="saturation_headway_sec" value={draft.saturation_headway_sec} min={0.1} step={0.1} onChange={set('saturation_headway_sec')} />
+              <NumberField label="re_evaluate_interval_sec" value={draft.re_evaluate_interval_sec} min={0.1} step={0.1} onChange={set('re_evaluate_interval_sec')} />
+              <NumberField label="yolo_poll_interval_sec" value={draft.yolo_poll_interval_sec} min={0.1} step={0.1} onChange={set('yolo_poll_interval_sec')} />
+              <TextField label="serial_port" value={draft.serial_port} onChange={set('serial_port')} />
+              <NumberField label="baud_rate" value={draft.baud_rate} min={1} onChange={set('baud_rate')} />
+            </div>
           </div>
         )}
       </div>
@@ -907,6 +913,7 @@ function StepPhysicalDefaults({ draft, setDraft }) {
         open={openMap}
         onClose={() => setOpenMap(false)}
         onApply={(m) => setDraft((d) => ({ ...d, conflict_zone_meter: m }))}
+        t={t}
       />
     </div>
   )
@@ -919,6 +926,7 @@ export default function ConfigEditor({
   onReloadConfig,
   onSaveConfig,
   onDirtyChange,
+  t = COPY.en.config,
 }) {
   const [step, setStep] = useState(0)
   const [saving, setSaving] = useState(false)
@@ -1012,9 +1020,9 @@ export default function ConfigEditor({
       setOriginal(body)
       setDirty(false)
       setLastSyncAt(nowStr)
-      setSaveMsg(`Saved to data/config.json on Raspi and pushed to ESP32-S3 (${nowStr}).`)
+      setSaveMsg(t.savedMsg(nowStr))
     } catch (e) {
-      setSaveErr(e.message || 'Failed to save configuration to Raspi')
+      setSaveErr(e.message || t.saveFailDefault)
     } finally {
       setSaving(false)
     }
@@ -1070,27 +1078,28 @@ export default function ConfigEditor({
       <section className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="type-eyebrow mb-1">/wizard</p>
             <h2 className="type-h3" style={{ color: 'var(--fg)' }}>
-              Signal Configuration Wizard
+              {t.wizardTitle}
             </h2>
+            <p className="type-p3 mt-1.5 max-w-2xl" style={{ color: 'var(--fg-secondary)' }}>
+              {t.wizardDesc}
+            </p>
             <p className="type-p3 mt-1" style={{ color: 'var(--fg-secondary)' }}>
-              Last synced: <span className="font-mono">{lastSyncAt ?? 'Not synced yet'}</span>
+              {t.lastSynced}: <span className="font-mono">{lastSyncAt ?? t.notSynced}</span>
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <button type="button" onClick={load} className="ember-btn-secondary inline-flex min-h-[40px] items-center gap-2 px-3 text-sm">
               <RefreshCw size={15} aria-hidden="true" />
-              Reload
+              {t.reload}
             </button>
             <button type="button" onClick={doDownload} disabled={!draft} className="ember-btn-secondary inline-flex min-h-[40px] items-center gap-2 px-3 text-sm disabled:opacity-45">
               <Download size={15} aria-hidden="true" />
-              Download config.json
+              {t.download}
             </button>
-            {/* Single primary terracotta CTA on the Configuration view */}
             <button type="button" onClick={doSave} disabled={!canSave} className="ember-btn-primary inline-flex min-h-[40px] items-center gap-2 px-4 text-sm disabled:opacity-45">
               {saving ? <Loader2 size={15} aria-hidden="true" className="animate-spin" /> : <UploadCloud size={15} aria-hidden="true" />}
-              Sync to Raspi
+              {t.sync}
             </button>
           </div>
         </div>
@@ -1099,7 +1108,7 @@ export default function ConfigEditor({
           {!wsConnected && (
             <Banner kind="info">
               <AlertTriangle size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
-              <span>Raspi WebSocket is disconnected. Editing local draft; you can still download config.json.</span>
+              <span>{t.disconnectedInfo}</span>
             </Banner>
           )}
           {saveMsg && (
@@ -1111,14 +1120,14 @@ export default function ConfigEditor({
           {saveErr && (
             <Banner kind="error">
               <AlertTriangle size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
-              <span>Save failed: {saveErr}</span>
+              <span>{t.saveFailPrefix} {saveErr}</span>
             </Banner>
           )}
           {errors.length > 0 && draft && (
             <Banner kind="error">
               <AlertTriangle size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
               <div>
-                <p className="font-semibold">Validation errors:</p>
+                <p className="font-semibold">{t.validationTitle}</p>
                 <ul className="list-inside list-disc">
                   {errors.map((e, i) => <li key={i}>{e}</li>)}
                 </ul>
@@ -1129,11 +1138,11 @@ export default function ConfigEditor({
 
         {draft && (
           <div>
-            <StepTabs steps={STEP_TITLES} current={step} onSelect={setStep} warnings={stepWarnings} />
-            {step === 0 && <StepLayout draft={draft} setDraft={markDirty} onStructural={onStructural} />}
-            {step === 1 && <StepConflictMatrix draft={draft} setDraft={markDirty} onEdited={markDownstreamEdited} />}
-            {step === 2 && <StepFallbackSequence draft={draft} setDraft={markDirty} onEdited={markDownstreamEdited} />}
-            {step === 3 && <StepPhysicalDefaults draft={draft} setDraft={markDirty} />}
+            <StepTabs steps={t.steps} current={step} onSelect={setStep} warnings={stepWarnings} t={t} />
+            {step === 0 && <StepLayout draft={draft} setDraft={markDirty} onStructural={onStructural} t={t} />}
+            {step === 1 && <StepConflictMatrix draft={draft} setDraft={markDirty} onEdited={markDownstreamEdited} t={t} />}
+            {step === 2 && <StepFallbackSequence draft={draft} setDraft={markDirty} onEdited={markDownstreamEdited} t={t} />}
+            {step === 3 && <StepPhysicalDefaults draft={draft} setDraft={markDirty} t={t} />}
 
             <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t pt-4" style={{ borderColor: 'var(--border)' }}>
               <button
@@ -1142,10 +1151,10 @@ export default function ConfigEditor({
                 disabled={step === 0}
                 className="ember-btn-secondary min-h-[40px] px-4 text-sm disabled:opacity-40"
               >
-                Previous step
+                {t.prevStep}
               </button>
               <span className="text-sm" style={{ color: 'var(--fg-secondary)' }}>
-                Step {step + 1} of 4{dirty ? ' (unsaved changes)' : ''}
+                {t.stepProgress(step + 1, 4, dirty)}
               </span>
               <button
                 type="button"
@@ -1153,7 +1162,7 @@ export default function ConfigEditor({
                 disabled={step === 3}
                 className="ember-btn-secondary min-h-[40px] px-4 text-sm disabled:opacity-40"
               >
-                Next step
+                {t.nextStep}
               </button>
             </div>
           </div>
@@ -1172,17 +1181,21 @@ export default function ConfigEditor({
             style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)', boxShadow: 'var(--shadow-modal)' }}
           >
             <h3 id="reset-dialog-title" className="type-h4" style={{ color: 'var(--fg)' }}>
-              Change stream structure?
+              {t.resetModalTitle}
             </h3>
             <p className="mt-2 text-sm" style={{ color: 'var(--fg-secondary)' }}>
-              Changing the stream layout will reset <strong className="font-semibold" style={{ color: 'var(--fg)' }}>Step 2 (Conflict Matrix)</strong> and <strong className="font-semibold" style={{ color: 'var(--fg)' }}>Step 3 (Fallback Sequence)</strong>. Continue?
+              {t.resetModalDescPre}{' '}
+              <strong className="font-semibold" style={{ color: 'var(--fg)' }}>{t.resetModalStep2}</strong>{' '}
+              {t.resetModalAnd}{' '}
+              <strong className="font-semibold" style={{ color: 'var(--fg)' }}>{t.resetModalStep3}</strong>.{' '}
+              {t.resetModalDescPost}
             </p>
             <div className="mt-5 flex justify-end gap-2">
               <button type="button" onClick={() => setConfirmReset(null)} className="ember-btn-secondary min-h-[40px] px-4 text-sm">
-                Cancel
+                {t.cancel}
               </button>
               <button type="button" onClick={confirmApplyReset} className="ember-btn-primary min-h-[40px] px-4 text-sm">
-                Reset and apply
+                {t.resetApply}
               </button>
             </div>
           </div>

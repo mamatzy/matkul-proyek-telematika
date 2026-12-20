@@ -2,186 +2,174 @@
 @import "leaflet/dist/leaflet.css";
 
 @theme {
-  --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-suisse: "Suisse Int'l", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: "Suisse Int'l", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-sans: "Suisse Int'l", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "Suisse Int'l Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
-/* ── Evreghen Command Center design tokens (light default) ── */
+/* ── Ember Studio design tokens (light default) + Suisse fluid typography ── */
 :root {
   color-scheme: light;
 
-  /* Workspace neutrals */
-  --bg: #fcfaf7;
-  --surface: #f3f4f6;
-  --surface-soft: #edebe9;
-  --surface-card: #ffffff;
-  --surface-hover: #f5f3f0;
+  /* Fluid clamp-based typography scale */
+  --font-suisse: "Suisse Int'l", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "Suisse Int'l Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
-  /* Foreground (WCAG AA verified) */
-  --fg: #423d38;
-  --fg-strong: #2b2723;
-  --fg-muted: #665e56;       /* 5.78:1 on #f3f4f6, 5.35:1 on #edebe9, 6.26:1 on #fcfaf7 */
-  --fg-subtle: #6e655d;
+  --font-h0-size: clamp(4.375rem, 4vw + 2rem, 6.25rem);
+  --font-h1-size: clamp(3.4375rem, 3vw + 1.5rem, 4.6875rem);
+  --font-h2-size: clamp(2.5rem, 2.5vw + 1rem, 4rem);
+  --font-h3-size: clamp(2rem, 1.5vw + 1rem, 2.625rem);
+  --font-h4-size: clamp(1.5rem, 1vw + 0.75rem, 2rem);
+  --font-p1-size: clamp(1.0625rem, 0.5vw + 0.75rem, 1.375rem);
+  --font-p2-size: clamp(0.875rem, 0.5vw + 0.5rem, 1.125rem);
+  --font-p3-size: clamp(0.75rem, 0.35vw + 0.5rem, 0.9375rem);
+  --font-eyebrow-size: 15px;
 
-  /* Borders & outlines */
-  --border: #e3e0dd;
-  --border-strong: #d1d5dc;
-  --control-border: #8f8880; /* 3.36:1 on #fcfaf7, 3.50:1 on #ffffff (non-text AA) */
+  --font-heading-weight: 500;
+  --font-heading-line-height: 1;
+  --font-paragraph-weight: 400;
+  --font-paragraph-line-height: 1.1;
 
-  /* Concentrated orange brand family */
-  --accent: #fe6e00;         /* vivid graphic accent, chart bars, active borders */
-  --accent-strong: #ff6b00;
-  --accent-warm: #ffb74d;
-  --accent-btn: #c2410c;     /* 5.18:1 with #ffffff text (AA normal) */
-  --accent-btn-hover: #a8370a;
-  --accent-text: #b44b00;    /* 5.11:1 on #fcfaf7, 4.98:1 on #fff6ed (AA normal) */
-  --accent-soft: #fff4eb;
-  --accent-soft-border: #f5c39c;
-  --focus-ring: #d95400;     /* 3.86:1 on #fcfaf7 */
+  --color-eyebrow: rgba(11, 9, 7, 0.6); /* composites to #6b6968 on #fafaf9 = 5.23:1 */
 
-  /* Table idiom (Evreghen Command Center) */
-  --table-head-bg: #fff6ed;
-  --table-head-fg: #b44b00;
-  --table-stripe: #faf7f3;
+  /* Warm neutral surfaces */
+  --bg: #fafaf9;
+  --sidebar-bg: #f5f5f4;
+  --surface: #f5f5f4;
+  --surface-raised: #e7e5e4;
+  --nav-glass: rgba(250, 250, 249, 0.84);
 
-  /* Dark frosted application shell (only 2 glass elements per R-10) */
-  --shell-bg: rgba(0, 0, 0, 0.76);
-  --shell-bg-fallback: #1f1e1d;
-  --shell-fg: #ffffff;
-  --shell-fg-muted: #d4d4d2; /* >= 5.86:1 over light composite */
-  --shell-border: rgba(255, 255, 255, 0.14);
-  --shell-hover: rgba(255, 255, 255, 0.12);
-  --shell-nav-active-bg: #fe6e00;
-  --shell-nav-active-fg: #1a1612; /* 6.38:1 on #fe6e00 */
+  /* Typography colors (WCAG AA verified) */
+  --fg: #1c1917;
+  --fg-secondary: #57534e;   /* 7.30:1 on #FAFAF9, 6.99:1 on #F5F5F4, 6.08:1 on #E7E5E4 */
+  --fg-muted: #78716c;       /* 4.59:1 on #FAFAF9 only; use --fg-secondary on #F5F5F4/#E7E5E4 */
 
-  /* Semantic status & traffic signal tokens */
-  --sig-green: #009e47;
-  --sig-green-lamp: #00c758;
+  /* Warm borders */
+  --border: #d6d3d1;
+  --control-border: #8a837c; /* 3.58:1 on #FAFAF9, 3.43:1 on #F5F5F4 (non-text AA) */
+
+  /* Terracotta & amber brand accents */
+  --primary: #c2410c;        /* 5.18:1 with white, 4.96:1 with #FAFAF9 */
+  --primary-hover: #9a3412;  /* 7.00:1 with #FAFAF9 */
+  --primary-text: #c2410c;   /* 4.96:1 on #FAFAF9, 4.75:1 on #F5F5F4 */
+  --primary-on: #fafaf9;
+  --primary-soft: #fdece4;   /* active tint; #9A3412 text = 6.37:1 */
+  --primary-soft-fg: #9a3412;
+  --primary-ring: rgba(194, 65, 12, 0.16);
+  --accent-amber: #f59e0b;
+
+  /* Semantic traffic & status tokens (WCAG AA verified) */
+  --sig-green: #16a34a;
   --sig-green-bg: #dcfce7;
-  --sig-green-fg: #016630;
+  --sig-green-fg: #166534;   /* 6.49:1 */
   --sig-green-border: #86efac;
 
-  --sig-yellow: #c28e00;
-  --sig-yellow-lamp: #edb200;
-  --sig-yellow-bg: #fef9c2;
-  --sig-yellow-fg: #874b00;
+  --sig-yellow: #d97706;
+  --sig-yellow-lamp: #f59e0b;
+  --sig-yellow-bg: #fef3c7;
+  --sig-yellow-fg: #92400e;  /* 6.37:1 */
   --sig-yellow-border: #fcd34d;
 
-  --sig-red: #c81e1e;        /* 5.74:1 with #ffffff */
-  --sig-red-hover: #a61b1b;
-  --sig-red-lamp: #fb2c36;
+  --sig-red: #dc2626;        /* 4.83:1 with #FFFFFF */
+  --sig-red-hover: #b91c1c;  /* 6.19:1 with #FAFAF9 */
   --sig-red-bg: #fee2e2;
-  --sig-red-fg: #991b1b;
+  --sig-red-fg: #991b1b;     /* 6.80:1 */
   --sig-red-border: #fca5a5;
 
-  --sig-off-bg: #f3f4f6;
-  --sig-off-fg: #364153;
-  --sig-off-border: #cbd5e1;
-  --sig-off-lamp: #9ca3af;
+  --sig-off-bg: #e7e5e4;
+  --sig-off-fg: #57534e;     /* 6.08:1 */
+  --sig-off-border: #d6d3d1;
+  --sig-off-lamp: #a8a29e;
 
-  --info-bg: #dbeafe;
-  --info-fg: #1447e6;
-  --info-border: #93c5fd;
+  --info-bg: #f5f5f4;
+  --info-fg: #57534e;
+  --info-border: #d6d3d1;
 
-  /* Intersection diagram colors */
-  --road-fill: #d6d2cd;
-  --road-dash: #6e655d;
-  --road-stop: #2b2723;
-  --hub-fill: #edebe9;
-  --hub-stroke: #a8a097;
-  --queue-fill: #423d38;
-  --lamp-housing: #2b2723;
-  --lamp-off: #575049;
+  /* Diagram colors (warm stone) */
+  --road-fill: #e7e5e4;
+  --road-dash: #78716c;
+  --road-stop: #1c1917;
+  --hub-fill: #fafaf9;
+  --hub-stroke: #a8a29e;
+  --queue-fill: #57534e;
+  --lamp-housing: #292524;
+  --lamp-off: #57534e;
 
   /* Elevation */
-  --shadow-subtle: 0 1px 3px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.04);
-  --shadow-dialog: 0 20px 25px rgba(0, 0, 0, 0.16), 0 8px 10px rgba(0, 0, 0, 0.08);
+  --shadow-card-hover: 0 4px 16px rgba(28, 25, 23, 0.06);
+  --shadow-primary-hover: 0 4px 12px rgba(194, 65, 12, 0.25);
+  --shadow-modal: 0 24px 48px rgba(28, 25, 23, 0.14);
 }
 
-/* ── Dark mode tokens (from command-center-DESIGN.md) ── */
+/* ── Ember Studio intentional dark mode ── */
 [data-theme="dark"] {
   color-scheme: dark;
+  --color-eyebrow: rgba(250, 250, 249, 0.6); /* composites to #a1a09f on #1c1917 = 6.70:1 */
 
-  --bg: #413830;
-  --surface: #4a423a;
-  --surface-soft: #362f28;
-  --surface-card: #4a423a;
-  --surface-hover: #554c43;
+  --bg: #1c1917;
+  --sidebar-bg: #231f1d;
+  --surface: #292524;
+  --surface-raised: #3a3431;
+  --nav-glass: rgba(28, 25, 23, 0.84);
 
   --fg: #fafaf9;
-  --fg-strong: #ffffff;
-  --fg-muted: #c9c3bc;       /* 5.64:1 on #4a423a */
-  --fg-subtle: #b9b3ac;      /* 4.74:1 on #4a423a, 5.51:1 on #413830 */
+  --fg-secondary: #d6d3d1;   /* 10.18:1 on #292524 */
+  --fg-muted: #a8a29e;       /* 6.01:1 on #292524, 4.85:1 on #3A3431 */
 
-  --border: #63594f;
-  --border-strong: #7a6f63;
-  --control-border: #9e968e; /* 3.38:1 on #4a423a */
+  --border: #44403c;
+  --control-border: #78716c; /* 3.16:1 on #292524 */
 
-  --accent: #fe6e00;
-  --accent-strong: #ff7f1f;
-  --accent-warm: #ffb74d;
-  --accent-btn: #fe6e00;     /* vivid orange on dark uses #1a1612 text = 6.38:1 */
-  --accent-btn-hover: #ffb74d;
-  --accent-text: #ffb74d;    /* 5.69:1 on #4a423a, 6.62:1 on #413830 */
-  --accent-soft: #5c3a21;
-  --accent-soft-border: #9e6232;
-  --focus-ring: #ffb74d;
-
-  --table-head-bg: #3b332c;
-  --table-head-fg: #ffb74d;
-  --table-stripe: #443c35;
-
-  --shell-bg: rgba(0, 0, 0, 0.72);
-  --shell-bg-fallback: #12100e;
-  --shell-fg: #ffffff;
-  --shell-fg-muted: #d4d4d2;
-  --shell-border: rgba(255, 255, 255, 0.12);
-  --shell-hover: rgba(255, 255, 255, 0.10);
-  --shell-nav-active-bg: #fe6e00;
-  --shell-nav-active-fg: #1a1612;
+  --primary: #f97316;        /* 6.24:1 with #1C1917 text */
+  --primary-hover: #fb923c;
+  --primary-text: #fb923c;   /* 6.70:1 on #292524 */
+  --primary-on: #1c1917;
+  --primary-soft: #432414;
+  --primary-soft-fg: #fdba74;/* 8.30:1 on #432414 */
+  --primary-ring: rgba(249, 115, 22, 0.24);
+  --accent-amber: #f59e0b;
 
   --sig-green: #22c55e;
-  --sig-green-lamp: #22c55e;
-  --sig-green-bg: #204933;
-  --sig-green-fg: #86efac;
-  --sig-green-border: #3d7d57;
+  --sig-green-bg: #143622;
+  --sig-green-fg: #86efac;   /* 9.46:1 */
+  --sig-green-border: #26613e;
 
   --sig-yellow: #eab308;
-  --sig-yellow-lamp: #facc15;
-  --sig-yellow-bg: #59461a;
-  --sig-yellow-fg: #fde68a;
-  --sig-yellow-border: #9c7a26;
+  --sig-yellow-lamp: #f59e0b;
+  --sig-yellow-bg: #47320e;
+  --sig-yellow-fg: #fde68a;  /* 9.74:1 */
+  --sig-yellow-border: #785418;
 
-  --sig-red: #c81e1e;
-  --sig-red-hover: #dc2626;
-  --sig-red-lamp: #fb2c36;
-  --sig-red-bg: #5c2b2e;
-  --sig-red-fg: #fca5a5;
-  --sig-red-border: #9e474c;
+  --sig-red: #dc2626;
+  --sig-red-hover: #b91c1c;
+  --sig-red-bg: #4a1c1c;
+  --sig-red-fg: #fca5a5;     /* 7.51:1 */
+  --sig-red-border: #7f2d2d;
 
-  --sig-off-bg: #362f28;
-  --sig-off-fg: #e7e5e4;
-  --sig-off-border: #6e6459;
+  --sig-off-bg: #3a3431;
+  --sig-off-fg: #d6d3d1;
+  --sig-off-border: #57534e;
   --sig-off-lamp: #78716c;
 
-  --info-bg: #1e3a5f;
-  --info-fg: #93c5fd;
-  --info-border: #3b699e;
+  --info-bg: #3a3431;
+  --info-fg: #d6d3d1;
+  --info-border: #57534e;
 
-  --road-fill: #2f2822;
-  --road-dash: #8d847b;
+  --road-fill: #3a3431;
+  --road-dash: #a8a29e;
   --road-stop: #fafaf9;
-  --hub-fill: #3a322b;
-  --hub-stroke: #63594f;
-  --queue-fill: #d6d0c8;
-  --lamp-housing: #211c18;
-  --lamp-off: #4a423a;
+  --hub-fill: #292524;
+  --hub-stroke: #57534e;
+  --queue-fill: #d6d3d1;
+  --lamp-housing: #1c1917;
+  --lamp-off: #44403c;
 
-  --shadow-subtle: 0 1px 3px rgba(0, 0, 0, 0.28), 0 1px 2px rgba(0, 0, 0, 0.20);
-  --shadow-dialog: 0 20px 25px rgba(0, 0, 0, 0.45), 0 8px 10px rgba(0, 0, 0, 0.30);
+  --shadow-card-hover: 0 4px 16px rgba(28, 25, 23, 0.35);
+  --shadow-primary-hover: 0 4px 12px rgba(249, 115, 22, 0.28);
+  --shadow-modal: 0 24px 48px rgba(28, 25, 23, 0.55);
 }
 
-/* ── Base layer & accessibility affordances (R-32, R-39) ── */
+/* ── Base layer & accessibility (R-32, R-39) ── */
 @layer base {
   html {
     font-family: var(--font-sans);
@@ -195,6 +183,12 @@
     color: var(--fg);
     min-height: 100dvh;
     overflow-x: clip;
+    font-weight: 400;
+  }
+
+  code, pre, .font-mono {
+    font-family: var(--font-mono);
+    font-variant-ligatures: normal;
   }
 
   a[href],
@@ -218,50 +212,158 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--focus-ring);
+    outline: 2px solid var(--primary);
     outline-offset: 2px;
   }
 
-  /* Frosted shell panels only (dose cap: sidebar + top header = 2) */
-  .shell-glass {
-    background-color: var(--shell-bg-fallback);
-    color: var(--shell-fg);
+  /* Typography classes */
+  .type-h0 {
+    font-family: var(--font-suisse);
+    font-size: var(--font-h0-size);
+    font-weight: var(--font-heading-weight);
+    line-height: var(--font-heading-line-height);
+    letter-spacing: -1.8px;
+  }
+  .type-h1 {
+    font-family: var(--font-suisse);
+    font-size: var(--font-h1-size);
+    font-weight: var(--font-heading-weight);
+    line-height: var(--font-heading-line-height);
+    letter-spacing: -1.5px;
+  }
+  .type-h2 {
+    font-family: var(--font-suisse);
+    font-size: var(--font-h2-size);
+    font-weight: var(--font-heading-weight);
+    line-height: var(--font-heading-line-height);
+    letter-spacing: -1.28px;
+  }
+  .type-h3 {
+    font-family: var(--font-suisse);
+    font-size: var(--font-h3-size);
+    font-weight: var(--font-heading-weight);
+    line-height: var(--font-heading-line-height);
+    letter-spacing: normal;
+  }
+  .type-h4 {
+    font-family: var(--font-suisse);
+    font-size: var(--font-h4-size);
+    font-weight: var(--font-heading-weight);
+    line-height: var(--font-heading-line-height);
+    letter-spacing: normal;
+  }
+  .type-p1 {
+    font-family: var(--font-suisse);
+    font-size: var(--font-p1-size);
+    font-weight: var(--font-paragraph-weight);
+    line-height: var(--font-paragraph-line-height);
+    letter-spacing: normal;
+  }
+  .type-p2 {
+    font-family: var(--font-suisse);
+    font-size: var(--font-p2-size);
+    font-weight: var(--font-paragraph-weight);
+    line-height: var(--font-paragraph-line-height);
+    letter-spacing: normal;
+  }
+  .type-p3 {
+    font-family: var(--font-suisse);
+    font-size: var(--font-p3-size);
+    font-weight: var(--font-paragraph-weight);
+    line-height: var(--font-paragraph-line-height);
+    letter-spacing: normal;
+  }
+  .type-eyebrow {
+    font-family: var(--font-mono);
+    font-size: var(--font-eyebrow-size);
+    font-weight: 400;
+    line-height: 1.2;
+    color: var(--color-eyebrow);
+    text-transform: none;
   }
 
-  @supports ((backdrop-filter: blur(12px)) or (-webkit-backdrop-filter: blur(12px))) {
-    .shell-glass {
-      background-color: var(--shell-bg);
-      -webkit-backdrop-filter: blur(12px);
-      backdrop-filter: blur(12px);
+  /* Open editorial sections: no bento card borders */
+  .ember-band {
+    border-top: 1px solid var(--border);
+  }
+
+  .ember-surface-flat {
+    background-color: var(--surface);
+    border-radius: 12px;
+  }
+
+  /* Glass element #1: sticky top nav */
+  .ember-topbar {
+    background-color: var(--bg);
+  }
+  @supports ((backdrop-filter: blur(10px)) or (-webkit-backdrop-filter: blur(10px))) {
+    .ember-topbar {
+      background-color: var(--nav-glass);
+      -webkit-backdrop-filter: blur(10px);
+      backdrop-filter: blur(10px);
     }
   }
 
-  .shell-glass :focus-visible {
-    outline: 2px solid #ffb74d;
-    outline-offset: 2px;
+  /* Glass element #2: modal backdrop */
+  .ember-modal-backdrop {
+    background-color: rgba(28, 25, 23, 0.48);
+  }
+  @supports ((backdrop-filter: blur(6px)) or (-webkit-backdrop-filter: blur(6px))) {
+    .ember-modal-backdrop {
+      -webkit-backdrop-filter: blur(6px);
+      backdrop-filter: blur(6px);
+    }
   }
 
-  .card-surface {
-    background-color: var(--surface-card);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    box-shadow: var(--shadow-subtle);
+  .ember-btn-primary {
+    background-color: var(--primary);
+    color: var(--primary-on);
+    border-radius: 8px;
+    font-weight: 600;
+    transition: background-color 150ms ease, box-shadow 150ms ease, opacity 150ms ease;
+  }
+  .ember-btn-primary:hover:not(:disabled) {
+    background-color: var(--primary-hover);
+    box-shadow: var(--shadow-primary-hover);
   }
 
-  .btn-primary {
-    background-color: var(--accent-btn);
-    color: #ffffff;
-    border-radius: 6px;
-    transition: background-color 150ms cubic-bezier(0.4, 0, 0.2, 1), opacity 150ms cubic-bezier(0.4, 0, 0.2, 1);
+  .ember-btn-secondary {
+    background-color: transparent;
+    color: var(--fg);
+    border: 1px solid var(--control-border);
+    border-radius: 8px;
+    font-weight: 600;
+    transition: background-color 150ms ease, border-color 150ms ease, opacity 150ms ease;
   }
-  .btn-primary:hover:not(:disabled) {
-    background-color: var(--accent-btn-hover);
-  }
-  [data-theme="dark"] .btn-primary {
-    color: #1a1612;
+  .ember-btn-secondary:hover:not(:disabled) {
+    background-color: var(--surface-raised);
   }
 
-  /* Respect user motion preferences (R-39) */
+  .ember-btn-ghost {
+    background-color: transparent;
+    color: var(--fg-secondary);
+    border-radius: 8px;
+    font-weight: 600;
+    transition: background-color 150ms ease, color 150ms ease;
+  }
+  .ember-btn-ghost:hover:not(:disabled) {
+    background-color: var(--surface-raised);
+    color: var(--fg);
+  }
+
+  .ember-input {
+    background-color: var(--surface);
+    color: var(--fg);
+    border: 1px solid var(--control-border);
+    border-radius: 8px;
+    transition: border-color 150ms ease, box-shadow 150ms ease;
+  }
+  .ember-input:focus {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px var(--primary-ring);
+    outline: none;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
       animation-duration: 0.01ms !important;

@@ -26,7 +26,7 @@ function Banner({ kind = 'info', children }) {
   return (
     <div
       role={kind === 'error' ? 'alert' : 'status'}
-      className="flex items-start gap-2 rounded-lg border px-3.5 py-2.5 text-sm"
+      className="flex items-start gap-2 rounded-lg border px-4 py-2.5 text-sm"
       style={styles[kind] || styles.info}
     >
       {children}
@@ -37,9 +37,9 @@ function Banner({ kind = 'info', children }) {
 function NumberField({ label, value, onChange, min, max, step = 1, suffix }) {
   return (
     <label className="flex flex-col gap-1.5 text-sm">
-      <span className="font-medium" style={{ color: 'var(--fg)' }}>
+      <span className="font-semibold" style={{ color: 'var(--fg)' }}>
         {label}
-        {suffix ? <span style={{ color: 'var(--fg-muted)' }}> ({suffix})</span> : null}
+        {suffix ? <span className="font-normal" style={{ color: 'var(--fg-secondary)' }}> ({suffix})</span> : null}
       </span>
       <input
         type="number"
@@ -48,12 +48,7 @@ function NumberField({ label, value, onChange, min, max, step = 1, suffix }) {
         max={max}
         step={step}
         onChange={(e) => onChange(e.target.value === '' ? '' : Number(e.target.value))}
-        className="min-h-[44px] rounded-md border px-3 py-2 font-mono text-sm sm:min-h-[40px]"
-        style={{
-          borderColor: 'var(--control-border)',
-          backgroundColor: 'var(--surface-card)',
-          color: 'var(--fg-strong)',
-        }}
+        className="ember-input min-h-[44px] px-3 py-2 font-mono text-sm sm:min-h-[40px]"
       />
     </label>
   )
@@ -62,73 +57,57 @@ function NumberField({ label, value, onChange, min, max, step = 1, suffix }) {
 function TextField({ label, value, onChange }) {
   return (
     <label className="flex flex-col gap-1.5 text-sm">
-      <span className="font-medium" style={{ color: 'var(--fg)' }}>{label}</span>
+      <span className="font-semibold" style={{ color: 'var(--fg)' }}>{label}</span>
       <input
         type="text"
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="min-h-[44px] rounded-md border px-3 py-2 font-mono text-sm sm:min-h-[40px]"
-        style={{
-          borderColor: 'var(--control-border)',
-          backgroundColor: 'var(--surface-card)',
-          color: 'var(--fg-strong)',
-        }}
+        className="ember-input min-h-[44px] px-3 py-2 font-mono text-sm sm:min-h-[40px]"
       />
     </label>
   )
 }
 
-function Stepper({ steps, current, onSelect, warnings }) {
+/* Underline tabs per Ember Studio spec */
+function StepTabs({ steps, current, onSelect, warnings }) {
   return (
-    <ol className="mb-6 grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4" aria-label="Configuration steps">
+    <div
+      role="tablist"
+      aria-label="Configuration steps"
+      className="mb-6 flex gap-1 overflow-x-auto border-b"
+      style={{ borderColor: 'var(--border)' }}
+    >
       {steps.map((title, i) => {
         const active = i === current
         return (
-          <li key={title}>
-            <button
-              type="button"
-              onClick={() => onSelect(i)}
-              aria-current={active ? 'step' : undefined}
-              className="flex min-h-[44px] w-full items-center gap-2.5 rounded-lg border px-3 py-2 text-left text-sm font-semibold transition"
-              style={
-                active
-                  ? {
-                      borderColor: 'var(--accent)',
-                      backgroundColor: 'var(--accent-soft)',
-                      color: 'var(--accent-text)',
-                    }
-                  : {
-                      borderColor: 'var(--border)',
-                      backgroundColor: 'var(--surface-soft)',
-                      color: 'var(--fg-muted)',
-                    }
-              }
-            >
+          <button
+            key={title}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            onClick={() => onSelect(i)}
+            className="-mb-px flex min-h-[44px] shrink-0 items-center gap-2 border-b-2 px-4 text-sm font-semibold transition"
+            style={
+              active
+                ? { borderColor: 'var(--primary)', color: 'var(--primary-text)' }
+                : { borderColor: 'transparent', color: 'var(--fg-secondary)' }
+            }
+          >
+            <span className="font-mono text-xs">{i + 1}.</span>
+            <span>{title}</span>
+            {warnings[i] ? (
               <span
-                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold"
-                style={
-                  active
-                    ? { backgroundColor: 'var(--accent-btn)', color: '#ffffff' }
-                    : { backgroundColor: 'var(--surface-card)', color: 'var(--fg-strong)', border: '1px solid var(--border)' }
-                }
+                aria-label="Warning"
+                className="rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase"
+                style={{ backgroundColor: 'var(--sig-yellow-bg)', color: 'var(--sig-yellow-fg)' }}
               >
-                {i + 1}
+                Warn
               </span>
-              <span className="flex-1 truncate">{title}</span>
-              {warnings[i] ? (
-                <span
-                  aria-label="Warning"
-                  className="rounded px-1.5 py-0.5 text-[10px] font-bold uppercase"
-                  style={{ backgroundColor: 'var(--sig-yellow-bg)', color: 'var(--sig-yellow-fg)' }}
-                >
-                  Warn
-                </span>
-              ) : null}
-            </button>
-          </li>
+            ) : null}
+          </button>
         )
       })}
-    </ol>
+    </div>
   )
 }
 
@@ -176,13 +155,13 @@ function Octagon({ meta, onTogglePort }) {
       <polygon
         points={`${V[0][0]},${V[0][1]} ${V[1][0]},${V[1][1]} ${V[2][0]},${V[2][1]} ${V[3][0]},${V[3][1]} ${V[4][0]},${V[4][1]} ${V[5][0]},${V[5][1]} ${V[6][0]},${V[6][1]} ${V[7][0]},${V[7][1]}`}
         fill="none"
-        style={{ stroke: 'var(--border-strong)' }}
+        style={{ stroke: 'var(--border)' }}
         strokeWidth="1.25"
       />
       {panels.map((panel) => {
         const enabled = meta.ports[panel.p].enabled
         const unfolded = panel.type === 'inter' && !!meta.rotatedPorts?.[String(panel.p)]
-        const stroke = enabled ? 'var(--accent)' : 'var(--road-dash)'
+        const stroke = enabled ? 'var(--primary)' : 'var(--road-dash)'
         const [lx, ly] = labelPos(panel, unfolded)
         const handleKey = (e) => {
           if (e.key === 'Enter' || e.key === ' ') {
@@ -204,7 +183,7 @@ function Octagon({ meta, onTogglePort }) {
             stroke={stroke}
             strokeWidth={14}
             strokeLinecap="round"
-            opacity={enabled ? 1 : 0.45}
+            opacity={enabled ? 1 : 0.4}
             className="cursor-pointer focus:outline-none"
             onClick={() => onTogglePort(panel.p)}
             onKeyDown={handleKey}
@@ -221,7 +200,7 @@ function Octagon({ meta, onTogglePort }) {
                   y1={panel.a[1]}
                   x2={panel.b[0]}
                   y2={panel.b[1]}
-                  style={{ stroke: 'var(--sig-red-lamp)' }}
+                  style={{ stroke: 'var(--sig-red)' }}
                   strokeWidth={2.5}
                   strokeDasharray="6 4"
                   opacity={0.75}
@@ -233,8 +212,8 @@ function Octagon({ meta, onTogglePort }) {
               x={lx}
               y={ly}
               textAnchor="middle"
-              className="pointer-events-none font-mono font-bold"
-              style={{ fontSize: 11, fill: 'var(--fg-strong)' }}
+              className="pointer-events-none font-mono font-semibold"
+              style={{ fontSize: 11, fill: 'var(--fg)' }}
             >
               S{panel.p}
             </text>
@@ -242,7 +221,7 @@ function Octagon({ meta, onTogglePort }) {
         )
       })}
       <circle cx={180} cy={180} r="20" style={{ fill: 'var(--hub-fill)', stroke: 'var(--hub-stroke)' }} />
-      <text x={180} y={183} textAnchor="middle" className="font-mono font-bold" style={{ fontSize: 9, fill: 'var(--fg-muted)' }}>
+      <text x={180} y={183} textAnchor="middle" className="font-mono font-semibold" style={{ fontSize: 9, fill: 'var(--fg-secondary)' }}>
         NODE
       </text>
     </svg>
@@ -331,8 +310,8 @@ function StepLayout({ draft, setDraft, onStructural }) {
 
   return (
     <div className="space-y-4">
-      <p className="text-sm" style={{ color: 'var(--fg-muted)' }}>
-        Active streams: <strong style={{ color: 'var(--fg-strong)' }}>{n} / 8</strong> (minimum 2). Click or press Enter on any octagon bar to toggle it. Intercardinal streams (S1, S3, S5, S7) can be unfolded onto their adjacent cardinal axis.
+      <p className="text-sm" style={{ color: 'var(--fg-secondary)' }}>
+        Active streams: <strong className="font-mono font-semibold" style={{ color: 'var(--fg)' }}>{n} / 8</strong> (minimum 2). Click or press Enter on an octagon bar to toggle it. Intercardinal streams (S1, S3, S5, S7) can unfold onto their adjacent cardinal axis.
       </p>
       {msg && (
         <Banner kind="warn">
@@ -340,9 +319,9 @@ function StepLayout({ draft, setDraft, onStructural }) {
           <span>{msg}</span>
         </Banner>
       )}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <div className="rounded-lg p-4" style={{ backgroundColor: 'var(--surface-soft)' }}>
-          <p className="mb-2 text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--fg-muted)' }}>
+      <div className="grid grid-cols-1 gap-4 md:gap-6 lg:grid-cols-2">
+        <div className="rounded-xl p-4" style={{ backgroundColor: 'var(--bg)' }}>
+          <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide" style={{ color: 'var(--fg-secondary)' }}>
             Octagon Ports
           </p>
           <Octagon meta={meta} onTogglePort={togglePort} />
@@ -355,38 +334,36 @@ function StepLayout({ draft, setDraft, onStructural }) {
             return (
               <div
                 key={port}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-lg px-4 py-3"
-                style={{ backgroundColor: 'var(--surface-soft)' }}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3"
+                style={{ backgroundColor: 'var(--surface-raised)' }}
               >
                 <div>
-                  <p className="font-mono text-sm font-bold" style={{ color: 'var(--fg-strong)' }}>Stream S{port}</p>
+                  <p className="font-mono text-sm font-semibold" style={{ color: 'var(--fg)' }}>Stream S{port}</p>
                   {partner != null && (
-                    <p className="text-xs font-medium" style={{ color: 'var(--accent-text)' }}>
+                    <p className="text-xs font-semibold" style={{ color: 'var(--primary-text)' }}>
                       Paired with S{partner}
                     </p>
                   )}
                 </div>
                 <div className="flex flex-wrap items-center gap-3">
                   <div className="flex items-center gap-1.5">
-                    <span className="text-xs" style={{ color: 'var(--fg-muted)' }}>Lanes</span>
+                    <span className="text-xs" style={{ color: 'var(--fg-secondary)' }}>Lanes</span>
                     <button
                       type="button"
                       aria-label={`Decrease lanes for S${port}`}
                       onClick={() => setLanesCount(port, (draft.streams[port]?.lane_count || 1) - 1)}
-                      className="flex h-10 w-10 items-center justify-center rounded-md border font-bold sm:h-8 sm:w-8"
-                      style={{ borderColor: 'var(--control-border)', backgroundColor: 'var(--surface-card)', color: 'var(--fg-strong)' }}
+                      className="ember-btn-secondary flex h-10 w-10 items-center justify-center sm:h-8 sm:w-8"
                     >
                       -
                     </button>
-                    <span className="w-6 text-center font-mono text-sm font-semibold tabular-nums" style={{ color: 'var(--fg-strong)' }}>
+                    <span className="w-6 text-center font-mono text-sm font-semibold tabular-nums" style={{ color: 'var(--fg)' }}>
                       {draft.streams[port]?.lane_count || 1}
                     </span>
                     <button
                       type="button"
                       aria-label={`Increase lanes for S${port}`}
                       onClick={() => setLanesCount(port, (draft.streams[port]?.lane_count || 1) + 1)}
-                      className="flex h-10 w-10 items-center justify-center rounded-md border font-bold sm:h-8 sm:w-8"
-                      style={{ borderColor: 'var(--control-border)', backgroundColor: 'var(--surface-card)', color: 'var(--fg-strong)' }}
+                      className="ember-btn-secondary flex h-10 w-10 items-center justify-center sm:h-8 sm:w-8"
                     >
                       +
                     </button>
@@ -395,11 +372,11 @@ function StepLayout({ draft, setDraft, onStructural }) {
                     <button
                       type="button"
                       onClick={() => toggleRotatePort(port)}
-                      className="min-h-[40px] rounded-md border px-2.5 py-1 text-xs font-semibold sm:min-h-[32px]"
+                      className="ember-btn-secondary min-h-[40px] px-3 text-xs sm:min-h-[32px]"
                       style={
                         unfolded
                           ? { borderColor: 'var(--sig-yellow-border)', backgroundColor: 'var(--sig-yellow-bg)', color: 'var(--sig-yellow-fg)' }
-                          : { borderColor: 'var(--control-border)', backgroundColor: 'var(--surface-card)', color: 'var(--fg-strong)' }
+                          : undefined
                       }
                     >
                       {unfolded ? 'Fold back' : 'Unfold (+45°)'}
@@ -409,9 +386,7 @@ function StepLayout({ draft, setDraft, onStructural }) {
               </div>
             )
           })}
-          {n === 0 && (
-            <p className="text-sm" style={{ color: 'var(--fg-muted)' }}>No active streams selected.</p>
-          )}
+          {n === 0 && <p className="text-sm" style={{ color: 'var(--fg-secondary)' }}>No active streams selected.</p>}
         </div>
       </div>
     </div>
@@ -469,14 +444,14 @@ function StepConflictMatrix({ draft, setDraft, onEdited }) {
           <span>Isolated streams missing from maximal safe sets: {isolated.map((i) => `S${i}`).join(', ')} (non-blocking).</span>
         </Banner>
       )}
-      <p className="text-sm" style={{ color: 'var(--fg-muted)' }}>
-        Symmetric 8x8 matrix. Click or press Enter on any active cell to toggle 0 (Safe) and 1 (Conflict) on both sides of the diagonal. Inactive streams stay locked to 1.
+      <p className="text-sm" style={{ color: 'var(--fg-secondary)' }}>
+        Symmetric 8x8 matrix. Click or press Enter on an active cell to toggle 0 (Safe) and 1 (Conflict) on both sides of the diagonal. Inactive streams remain locked to 1.
       </p>
-      <div className="overflow-x-auto rounded-lg border" style={{ borderColor: 'var(--border)' }}>
+      <div className="overflow-x-auto">
         <table className="min-w-full border-collapse text-sm">
           <thead>
-            <tr className="h-12" style={{ backgroundColor: 'var(--table-head-bg)' }}>
-              <th scope="col" className="sticky left-0 z-10 px-3 text-left font-mono text-xs font-semibold" style={{ backgroundColor: 'var(--table-head-bg)', color: 'var(--table-head-fg)' }}>
+            <tr className="border-b" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-raised)' }}>
+              <th scope="col" className="sticky left-0 z-10 px-3 py-3 text-left font-mono text-xs font-semibold" style={{ backgroundColor: 'var(--surface-raised)', color: 'var(--fg-secondary)' }}>
                 m / n
               </th>
               {Array.from({ length: 8 }, (_, j) => {
@@ -485,10 +460,10 @@ function StepConflictMatrix({ draft, setDraft, onEdited }) {
                   <th
                     key={j}
                     scope="col"
-                    className="px-2 font-mono text-xs font-semibold"
+                    className="px-2 py-3 font-mono text-xs font-semibold"
                     style={{
-                      backgroundColor: headHl(j) ? 'var(--accent-soft)' : 'var(--table-head-bg)',
-                      color: active ? 'var(--table-head-fg)' : 'var(--fg-muted)',
+                      backgroundColor: headHl(j) ? 'var(--primary-soft)' : 'var(--surface-raised)',
+                      color: active ? 'var(--fg)' : 'var(--fg-secondary)',
                       opacity: active ? 1 : 0.6,
                     }}
                   >
@@ -507,8 +482,8 @@ function StepConflictMatrix({ draft, setDraft, onEdited }) {
                     scope="row"
                     className="sticky left-0 z-10 px-3 py-2 text-left font-mono text-xs font-semibold"
                     style={{
-                      backgroundColor: headHl(i) ? 'var(--accent-soft)' : 'var(--surface-card)',
-                      color: rowActive ? 'var(--fg-strong)' : 'var(--fg-muted)',
+                      backgroundColor: headHl(i) ? 'var(--primary-soft)' : 'var(--surface)',
+                      color: rowActive ? 'var(--fg)' : 'var(--fg-secondary)',
                     }}
                   >
                     S{i}
@@ -520,20 +495,17 @@ function StepConflictMatrix({ draft, setDraft, onEdited }) {
                     const locked = inactive || diag
                     const hl = isHoverCell(i, j)
                     const cellStyle = inactive
-                      ? { backgroundColor: 'var(--surface-soft)', color: 'var(--fg-muted)' }
+                      ? { backgroundColor: 'var(--bg)', color: 'var(--fg-secondary)' }
                       : diag
-                        ? { backgroundColor: 'var(--surface)', color: 'var(--fg-muted)' }
+                        ? { backgroundColor: 'var(--surface-raised)', color: 'var(--fg-secondary)' }
                         : val === 0
                           ? { backgroundColor: 'var(--sig-green-bg)', color: 'var(--sig-green-fg)' }
                           : { backgroundColor: 'var(--sig-red-bg)', color: 'var(--sig-red-fg)' }
 
                     return (
-                      <td key={j} className="border-l p-1 text-center" style={{ borderColor: 'var(--border)' }}>
+                      <td key={j} className="p-1 text-center">
                         {locked ? (
-                          <span
-                            className="inline-flex h-9 w-9 items-center justify-center rounded font-mono text-xs font-semibold"
-                            style={cellStyle}
-                          >
+                          <span className="inline-flex h-9 w-9 items-center justify-center rounded font-mono text-xs font-semibold" style={cellStyle}>
                             {diag ? '-' : val}
                           </span>
                         ) : (
@@ -543,11 +515,8 @@ function StepConflictMatrix({ draft, setDraft, onEdited }) {
                             onMouseLeave={() => setHover(null)}
                             onClick={() => togglePair(i, j)}
                             aria-label={`Stream S${i} and S${j}: ${val === 0 ? 'safe' : 'conflict'}. Click to toggle.`}
-                            className="inline-flex h-10 w-10 items-center justify-center rounded font-mono text-xs font-bold transition sm:h-9 sm:w-9"
-                            style={{
-                              ...cellStyle,
-                              outline: hl ? '2px solid var(--accent)' : undefined,
-                            }}
+                            className="inline-flex h-10 w-10 items-center justify-center rounded font-mono text-xs font-semibold transition sm:h-9 sm:w-9"
+                            style={{ ...cellStyle, outline: hl ? '2px solid var(--primary)' : undefined }}
                           >
                             {val}
                           </button>
@@ -561,7 +530,7 @@ function StepConflictMatrix({ draft, setDraft, onEdited }) {
           </tbody>
         </table>
       </div>
-      <p className="text-xs" style={{ color: 'var(--fg-muted)' }}>
+      <p className="text-xs" style={{ color: 'var(--fg-secondary)' }}>
         The saved matrix is always 8x8. Inactive stream rows and columns are padded with conflict (1) and diagonal entries stay 0.
       </p>
     </div>
@@ -610,22 +579,18 @@ function StepFallbackSequence({ draft, setDraft, onEdited }) {
   return (
     <div className="space-y-4">
       <Banner kind="info">
-        <span>
-          Maximal safe green sets computed from Step 2 (Bron-Kerbosch): <strong>{maximal.length}</strong>.
-        </span>
+        <span>Maximal safe green sets computed from Step 2 (Bron-Kerbosch): <strong className="font-semibold" style={{ color: 'var(--fg)' }}>{maximal.length}</strong>.</span>
       </Banner>
 
       <div>
-        <p className="mb-2 text-sm font-semibold" style={{ color: 'var(--fg-strong)' }}>
-          Add phase from maximal safe sets
-        </p>
+        <p className="mb-2 text-sm font-semibold" style={{ color: 'var(--fg)' }}>Add phase from maximal safe sets</p>
         <div className="flex flex-wrap gap-2">
           {maximal.map((set, idx) => (
             <button
               key={idx}
               type="button"
               onClick={() => addPhase(set)}
-              className="min-h-[40px] rounded-md border px-3 py-1.5 font-mono text-xs font-semibold transition sm:min-h-[34px]"
+              className="min-h-[40px] rounded-full border px-3.5 py-1.5 font-mono text-xs font-semibold transition sm:min-h-[34px]"
               style={{
                 borderColor: 'var(--sig-green-border)',
                 backgroundColor: 'var(--sig-green-bg)',
@@ -636,9 +601,7 @@ function StepFallbackSequence({ draft, setDraft, onEdited }) {
             </button>
           ))}
           {maximal.length === 0 && (
-            <span className="text-sm" style={{ color: 'var(--fg-muted)' }}>
-              No safe sets available. Check active streams and conflict matrix.
-            </span>
+            <span className="text-sm" style={{ color: 'var(--fg-secondary)' }}>No safe sets available. Check active streams and conflict matrix.</span>
           )}
         </div>
       </div>
@@ -651,21 +614,21 @@ function StepFallbackSequence({ draft, setDraft, onEdited }) {
       )}
 
       <div className="space-y-2">
-        <p className="text-sm font-semibold" style={{ color: 'var(--fg-strong)' }}>Fallback timeline</p>
+        <p className="text-sm font-semibold" style={{ color: 'var(--fg)' }}>Fallback timeline</p>
         {phases.map((ph, idx) => {
           const safe = isSetSafe(draft.conflict_matrix, ph.active_streams || [])
           return (
             <div
               key={idx}
-              className="flex flex-wrap items-center gap-3 rounded-lg px-4 py-3"
+              className="flex flex-wrap items-center gap-3 rounded-xl px-4 py-3"
               style={
                 safe
-                  ? { backgroundColor: 'var(--surface-soft)' }
-                  : { backgroundColor: 'var(--sig-red-bg)', border: '1px solid var(--sig-red-border)' }
+                  ? { backgroundColor: 'var(--surface-raised)' }
+                  : { backgroundColor: 'var(--sig-red-bg)', borderLeft: '3px solid var(--sig-red)' }
               }
             >
-              <span className="text-sm font-bold" style={{ color: 'var(--fg-strong)' }}>Phase {idx + 1}</span>
-              <span className="font-mono text-xs font-semibold" style={{ color: 'var(--fg-muted)' }}>
+              <span className="text-sm font-semibold" style={{ color: 'var(--fg)' }}>Phase {idx + 1}</span>
+              <span className="font-mono text-xs font-semibold" style={{ color: 'var(--fg-secondary)' }}>
                 [{(ph.active_streams || []).map((s) => `S${s}`).join(', ')}]
               </span>
               <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--fg)' }}>
@@ -675,28 +638,18 @@ function StepFallbackSequence({ draft, setDraft, onEdited }) {
                   min={1}
                   value={ph.duration_s}
                   onChange={(e) => updatePhase(idx, { duration_s: Number(e.target.value) })}
-                  className="min-h-[40px] w-20 rounded-md border px-2 py-1 font-mono text-sm sm:min-h-[34px]"
-                  style={{
-                    borderColor: 'var(--control-border)',
-                    backgroundColor: 'var(--surface-card)',
-                    color: 'var(--fg-strong)',
-                  }}
+                  className="ember-input min-h-[40px] w-20 px-2 py-1 font-mono text-sm sm:min-h-[34px]"
                 />
                 <span>s</span>
               </label>
-              {!safe && (
-                <span className="text-xs font-semibold" style={{ color: 'var(--sig-red-fg)' }}>
-                  Conflicting streams
-                </span>
-              )}
+              {!safe && <span className="text-xs font-semibold" style={{ color: 'var(--sig-red-fg)' }}>Conflicting streams</span>}
               <div className="ml-auto flex gap-1.5">
                 <button
                   type="button"
                   onClick={() => movePhase(idx, -1)}
                   disabled={idx === 0}
                   aria-label={`Move phase ${idx + 1} up`}
-                  className="flex h-10 w-10 items-center justify-center rounded-md border disabled:opacity-40 sm:h-8 sm:w-8"
-                  style={{ borderColor: 'var(--control-border)', backgroundColor: 'var(--surface-card)', color: 'var(--fg-strong)' }}
+                  className="ember-btn-secondary flex h-10 w-10 items-center justify-center disabled:opacity-40 sm:h-8 sm:w-8"
                 >
                   <ArrowUp size={14} aria-hidden="true" />
                 </button>
@@ -705,8 +658,7 @@ function StepFallbackSequence({ draft, setDraft, onEdited }) {
                   onClick={() => movePhase(idx, 1)}
                   disabled={idx === phases.length - 1}
                   aria-label={`Move phase ${idx + 1} down`}
-                  className="flex h-10 w-10 items-center justify-center rounded-md border disabled:opacity-40 sm:h-8 sm:w-8"
-                  style={{ borderColor: 'var(--control-border)', backgroundColor: 'var(--surface-card)', color: 'var(--fg-strong)' }}
+                  className="ember-btn-secondary flex h-10 w-10 items-center justify-center disabled:opacity-40 sm:h-8 sm:w-8"
                 >
                   <ArrowDown size={14} aria-hidden="true" />
                 </button>
@@ -714,7 +666,7 @@ function StepFallbackSequence({ draft, setDraft, onEdited }) {
                   type="button"
                   onClick={() => removePhase(idx)}
                   aria-label={`Delete phase ${idx + 1}`}
-                  className="flex h-10 w-10 items-center justify-center rounded-md border sm:h-8 sm:w-8"
+                  className="flex h-10 w-10 items-center justify-center rounded-lg border sm:h-8 sm:w-8"
                   style={{ borderColor: 'var(--sig-red-border)', backgroundColor: 'var(--sig-red-bg)', color: 'var(--sig-red-fg)' }}
                 >
                   <Trash2 size={14} aria-hidden="true" />
@@ -724,7 +676,7 @@ function StepFallbackSequence({ draft, setDraft, onEdited }) {
           )
         })}
         {phases.length === 0 && (
-          <p className="rounded-lg px-4 py-4 text-sm" style={{ backgroundColor: 'var(--surface-soft)', color: 'var(--fg-muted)' }}>
+          <p className="rounded-xl px-4 py-4 text-sm" style={{ backgroundColor: 'var(--surface-raised)', color: 'var(--fg-secondary)' }}>
             No fallback phases added yet. Select a safe set above to create the first phase.
           </p>
         )}
@@ -802,7 +754,7 @@ function MapDistanceModal({ open, onClose, onApply }) {
     }
     pts.forEach((p) => ctx.markers.push(L.marker(p).addTo(map)))
     if (pts.length === 2) {
-      ctx.line = L.polyline(pts, { color: '#fe6e00' }).addTo(map)
+      ctx.line = L.polyline(pts, { color: '#c2410c' }).addTo(map)
       map.fitBounds(L.latLngBounds(pts), { padding: [30, 30] })
       setDist(map.distance(pts[0], pts[1]))
     } else {
@@ -813,43 +765,38 @@ function MapDistanceModal({ open, onClose, onApply }) {
   if (!open) return null
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+      className="ember-modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="map-modal-title"
     >
       <div
-        className="w-full max-w-3xl rounded-xl border p-5"
-        style={{
-          backgroundColor: 'var(--surface-card)',
-          borderColor: 'var(--border)',
-          boxShadow: 'var(--shadow-dialog)',
-        }}
+        className="w-full max-w-3xl rounded-xl border p-6"
+        style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)', boxShadow: 'var(--shadow-modal)' }}
       >
         <div className="mb-3 flex items-center justify-between gap-3">
-          <h3 id="map-modal-title" className="text-lg font-bold" style={{ color: 'var(--fg-strong)' }}>
+          <h3 id="map-modal-title" className="type-h4" style={{ color: 'var(--fg)' }}>
             Measure geodesic distance
           </h3>
           <button
             type="button"
             onClick={handleClose}
             aria-label="Close map modal"
-            className="flex h-10 w-10 items-center justify-center rounded-md border sm:h-9 sm:w-9"
-            style={{ borderColor: 'var(--control-border)', color: 'var(--fg-strong)' }}
+            className="ember-btn-ghost flex h-10 w-10 items-center justify-center sm:h-9 sm:w-9"
           >
             <X size={18} aria-hidden="true" />
           </button>
         </div>
-        <p className="mb-3 text-sm" style={{ color: 'var(--fg-muted)' }}>
+        <p className="mb-3 text-sm" style={{ color: 'var(--fg-secondary)' }}>
           Click two points on the map to calculate the distance in meters.
         </p>
         <div
           id="cfg-map"
           className="h-[340px] w-full overflow-hidden rounded-lg border"
-          style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-soft)' }}
+          style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-raised)' }}
         >
           {!ready && (
-            <div className="flex h-full items-center justify-center text-sm" style={{ color: 'var(--fg-muted)' }}>
+            <div className="flex h-full items-center justify-center text-sm" style={{ color: 'var(--fg-secondary)' }}>
               <Loader2 className="mr-2 animate-spin" size={18} aria-hidden="true" />
               Loading map...
             </div>
@@ -858,17 +805,12 @@ function MapDistanceModal({ open, onClose, onApply }) {
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
           <div className="text-sm" style={{ color: 'var(--fg)' }}>
             Distance:{' '}
-            <strong className="font-mono" style={{ color: 'var(--accent-text)' }}>
+            <strong className="font-mono font-semibold" style={{ color: 'var(--primary-text)' }}>
               {dist != null ? `${dist.toFixed(2)} m` : 'Select 2 points'}
             </strong>
           </div>
           <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={() => setPts([])}
-              className="min-h-[40px] rounded-md border px-3 py-1.5 text-sm font-semibold sm:min-h-[36px]"
-              style={{ borderColor: 'var(--control-border)', color: 'var(--fg-strong)' }}
-            >
+            <button type="button" onClick={() => setPts([])} className="ember-btn-secondary min-h-[40px] px-3.5 text-sm">
               Reset points
             </button>
             <button
@@ -878,7 +820,7 @@ function MapDistanceModal({ open, onClose, onApply }) {
                 handleClose()
               }}
               disabled={dist == null}
-              className="btn-primary min-h-[40px] px-4 py-1.5 text-sm font-semibold disabled:opacity-45 sm:min-h-[36px]"
+              className="ember-btn-primary min-h-[40px] px-4 text-sm disabled:opacity-45"
             >
               Apply distance
             </button>
@@ -897,12 +839,12 @@ function StepPhysicalDefaults({ draft, setDraft }) {
 
   return (
     <div className="space-y-4">
-      <div className="rounded-lg p-5" style={{ backgroundColor: 'var(--surface-soft)' }}>
-        <h3 className="mb-3 text-sm font-bold" style={{ color: 'var(--fg-strong)' }}>Physical Parameters</h3>
+      <div className="rounded-xl p-5" style={{ backgroundColor: 'var(--surface-raised)' }}>
+        <h3 className="mb-3 text-sm font-semibold" style={{ color: 'var(--fg)' }}>Physical Parameters</h3>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="flex flex-col gap-1.5 text-sm">
-            <label htmlFor="conflict-zone-meter" className="font-medium" style={{ color: 'var(--fg)' }}>
-              conflict_zone_meter <span style={{ color: 'var(--fg-muted)' }}>(m)</span>
+            <label htmlFor="conflict-zone-meter" className="font-semibold" style={{ color: 'var(--fg)' }}>
+              conflict_zone_meter <span className="font-normal" style={{ color: 'var(--fg-secondary)' }}>(m)</span>
             </label>
             <div className="flex gap-2">
               <input
@@ -912,60 +854,37 @@ function StepPhysicalDefaults({ draft, setDraft }) {
                 min={0.1}
                 step={0.1}
                 onChange={(e) => set('conflict_zone_meter')(Number(e.target.value))}
-                className="min-h-[44px] flex-1 rounded-md border px-3 py-2 font-mono text-sm sm:min-h-[40px]"
-                style={{
-                  borderColor: 'var(--control-border)',
-                  backgroundColor: 'var(--surface-card)',
-                  color: 'var(--fg-strong)',
-                }}
+                className="ember-input min-h-[44px] flex-1 px-3 py-2 font-mono text-sm sm:min-h-[40px]"
               />
               <button
                 type="button"
                 onClick={() => setOpenMap(true)}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border px-3 py-2 text-sm font-semibold sm:min-h-[40px]"
-                style={{
-                  borderColor: 'var(--control-border)',
-                  backgroundColor: 'var(--surface-card)',
-                  color: 'var(--fg-strong)',
-                }}
+                className="ember-btn-secondary inline-flex min-h-[44px] items-center gap-1.5 px-3 text-sm sm:min-h-[40px]"
+                style={{ backgroundColor: 'var(--surface)' }}
               >
                 <MapPin size={15} aria-hidden="true" />
                 Pick on map
               </button>
             </div>
           </div>
-          <NumberField
-            label="vehicle_speed_kmh"
-            suffix="km/h"
-            value={draft.vehicle_speed_kmh}
-            min={0.1}
-            step={0.1}
-            onChange={set('vehicle_speed_kmh')}
-          />
+          <NumberField label="vehicle_speed_kmh" suffix="km/h" value={draft.vehicle_speed_kmh} min={0.1} step={0.1} onChange={set('vehicle_speed_kmh')} />
         </div>
-        <div
-          className="mt-4 rounded-md border px-3.5 py-2.5 text-sm"
-          style={{
-            borderColor: 'var(--border)',
-            backgroundColor: 'var(--surface-card)',
-            color: 'var(--fg)',
-          }}
-        >
+        <div className="mt-4 rounded-lg px-4 py-2.5 text-sm" style={{ backgroundColor: 'var(--surface)', color: 'var(--fg)' }}>
           Preview clearance time:{' '}
-          <strong className="font-mono" style={{ color: 'var(--accent-text)' }}>
+          <strong className="font-mono font-semibold" style={{ color: 'var(--primary-text)' }}>
             {clr != null ? `${clr.toFixed(2)} s` : 'n/a'}
           </strong>
-          <span style={{ color: 'var(--fg-muted)' }}> (distance / speed)</span>
+          <span style={{ color: 'var(--fg-secondary)' }}> (distance / speed)</span>
         </div>
       </div>
 
-      <div className="rounded-lg" style={{ backgroundColor: 'var(--surface-soft)' }}>
+      <div className="rounded-xl" style={{ backgroundColor: 'var(--surface-raised)' }}>
         <button
           type="button"
           onClick={() => setOpenDef((o) => !o)}
           aria-expanded={openDef}
-          className="flex min-h-[48px] w-full items-center justify-between px-5 py-3 text-left text-sm font-bold"
-          style={{ color: 'var(--fg-strong)' }}
+          className="flex min-h-[48px] w-full items-center justify-between px-5 py-3 text-left text-sm font-semibold"
+          style={{ color: 'var(--fg)' }}
         >
           <span>Default Controller Parameters</span>
           {openDef ? <ChevronDown size={18} aria-hidden="true" /> : <ChevronRight size={18} aria-hidden="true" />}
@@ -1060,9 +979,8 @@ export default function ConfigEditor({
   const markDownstreamEdited = () => { setDownstreamDirty(true) }
 
   const onStructural = (nextDraft) => {
-    if (downstreamDirty) {
-      setConfirmReset(nextDraft)
-    } else {
+    if (downstreamDirty) setConfirmReset(nextDraft)
+    else {
       setDraft(nextDraft)
       setDirty(true)
       setSaveMsg(null)
@@ -1148,58 +1066,36 @@ export default function ConfigEditor({
   }, [draft])
 
   return (
-    <div className="space-y-4">
-      <section className="card-surface p-5 md:p-6">
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-6">
+      <section className="space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-lg font-bold tracking-tight" style={{ color: 'var(--fg-strong)' }}>
+            <p className="type-eyebrow mb-1">/wizard</p>
+            <h2 className="type-h3" style={{ color: 'var(--fg)' }}>
               Signal Configuration Wizard
             </h2>
-            <p className="text-xs" style={{ color: 'var(--fg-muted)' }}>
+            <p className="type-p3 mt-1" style={{ color: 'var(--fg-secondary)' }}>
               Last synced: <span className="font-mono">{lastSyncAt ?? 'Not synced yet'}</span>
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={load}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-md border px-3 py-1.5 text-sm font-semibold sm:min-h-[38px]"
-              style={{
-                borderColor: 'var(--control-border)',
-                backgroundColor: 'var(--surface-card)',
-                color: 'var(--fg-strong)',
-              }}
-            >
+            <button type="button" onClick={load} className="ember-btn-secondary inline-flex min-h-[40px] items-center gap-2 px-3 text-sm">
               <RefreshCw size={15} aria-hidden="true" />
               Reload
             </button>
-            <button
-              type="button"
-              onClick={doDownload}
-              disabled={!draft}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-md border px-3 py-1.5 text-sm font-semibold disabled:opacity-45 sm:min-h-[38px]"
-              style={{
-                borderColor: 'var(--control-border)',
-                backgroundColor: 'var(--surface-card)',
-                color: 'var(--fg-strong)',
-              }}
-            >
+            <button type="button" onClick={doDownload} disabled={!draft} className="ember-btn-secondary inline-flex min-h-[40px] items-center gap-2 px-3 text-sm disabled:opacity-45">
               <Download size={15} aria-hidden="true" />
               Download config.json
             </button>
-            <button
-              type="button"
-              onClick={doSave}
-              disabled={!canSave}
-              className="btn-primary inline-flex min-h-[44px] items-center gap-2 px-4 py-1.5 text-sm font-semibold disabled:opacity-45 sm:min-h-[38px]"
-            >
+            {/* Single primary terracotta CTA on the Configuration view */}
+            <button type="button" onClick={doSave} disabled={!canSave} className="ember-btn-primary inline-flex min-h-[40px] items-center gap-2 px-4 text-sm disabled:opacity-45">
               {saving ? <Loader2 size={15} aria-hidden="true" className="animate-spin" /> : <UploadCloud size={15} aria-hidden="true" />}
               Sync to Raspi
             </button>
           </div>
         </div>
 
-        <div className="mb-5 space-y-2">
+        <div className="space-y-2">
           {!wsConnected && (
             <Banner kind="info">
               <AlertTriangle size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
@@ -1233,7 +1129,7 @@ export default function ConfigEditor({
 
         {draft && (
           <div>
-            <Stepper steps={STEP_TITLES} current={step} onSelect={setStep} warnings={stepWarnings} />
+            <StepTabs steps={STEP_TITLES} current={step} onSelect={setStep} warnings={stepWarnings} />
             {step === 0 && <StepLayout draft={draft} setDraft={markDirty} onStructural={onStructural} />}
             {step === 1 && <StepConflictMatrix draft={draft} setDraft={markDirty} onEdited={markDownstreamEdited} />}
             {step === 2 && <StepFallbackSequence draft={draft} setDraft={markDirty} onEdited={markDownstreamEdited} />}
@@ -1244,19 +1140,18 @@ export default function ConfigEditor({
                 type="button"
                 onClick={() => setStep((s) => Math.max(0, s - 1))}
                 disabled={step === 0}
-                className="min-h-[44px] rounded-md border px-4 py-2 text-sm font-semibold disabled:opacity-40 sm:min-h-[38px]"
-                style={{ borderColor: 'var(--control-border)', color: 'var(--fg-strong)' }}
+                className="ember-btn-secondary min-h-[40px] px-4 text-sm disabled:opacity-40"
               >
                 Previous step
               </button>
-              <span className="text-sm" style={{ color: 'var(--fg-muted)' }}>
+              <span className="text-sm" style={{ color: 'var(--fg-secondary)' }}>
                 Step {step + 1} of 4{dirty ? ' (unsaved changes)' : ''}
               </span>
               <button
                 type="button"
                 onClick={() => setStep((s) => Math.min(3, s + 1))}
                 disabled={step === 3}
-                className="btn-primary min-h-[44px] px-4 py-2 text-sm font-semibold disabled:opacity-40 sm:min-h-[38px]"
+                className="ember-btn-secondary min-h-[40px] px-4 text-sm disabled:opacity-40"
               >
                 Next step
               </button>
@@ -1267,39 +1162,26 @@ export default function ConfigEditor({
 
       {confirmReset && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+          className="ember-modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="reset-dialog-title"
         >
           <div
-            className="w-full max-w-md rounded-xl border p-5"
-            style={{
-              backgroundColor: 'var(--surface-card)',
-              borderColor: 'var(--border)',
-              boxShadow: 'var(--shadow-dialog)',
-            }}
+            className="w-full max-w-md rounded-xl border p-6"
+            style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)', boxShadow: 'var(--shadow-modal)' }}
           >
-            <h3 id="reset-dialog-title" className="text-lg font-bold" style={{ color: 'var(--fg-strong)' }}>
+            <h3 id="reset-dialog-title" className="type-h4" style={{ color: 'var(--fg)' }}>
               Change stream structure?
             </h3>
-            <p className="mt-2 text-sm" style={{ color: 'var(--fg-muted)' }}>
-              Changing the stream layout will reset <strong>Step 2 (Conflict Matrix)</strong> and <strong>Step 3 (Fallback Sequence)</strong>. Continue?
+            <p className="mt-2 text-sm" style={{ color: 'var(--fg-secondary)' }}>
+              Changing the stream layout will reset <strong className="font-semibold" style={{ color: 'var(--fg)' }}>Step 2 (Conflict Matrix)</strong> and <strong className="font-semibold" style={{ color: 'var(--fg)' }}>Step 3 (Fallback Sequence)</strong>. Continue?
             </p>
             <div className="mt-5 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setConfirmReset(null)}
-                className="min-h-[40px] rounded-md border px-3.5 py-2 text-sm font-semibold sm:min-h-[36px]"
-                style={{ borderColor: 'var(--control-border)', color: 'var(--fg-strong)' }}
-              >
+              <button type="button" onClick={() => setConfirmReset(null)} className="ember-btn-secondary min-h-[40px] px-4 text-sm">
                 Cancel
               </button>
-              <button
-                type="button"
-                onClick={confirmApplyReset}
-                className="btn-primary min-h-[40px] px-4 py-2 text-sm font-semibold sm:min-h-[36px]"
-              >
+              <button type="button" onClick={confirmApplyReset} className="ember-btn-primary min-h-[40px] px-4 text-sm">
                 Reset and apply
               </button>
             </div>

@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  AlertTriangle, Car, ChevronLeft, ChevronRight, LayoutDashboard,
-  Menu, Moon, Play, RotateCcw, Server, Siren, SlidersHorizontal,
+  AlertTriangle, Car, Menu, Moon, Play, RotateCcw, Server, Siren,
   Sun, Video, Wifi, WifiOff, X,
 } from 'lucide-react'
 import { useBridge } from './bridgeApi.js'
@@ -12,7 +11,7 @@ import ConfigEditor from './ConfigEditor.jsx'
 const SIGNAL_META = {
   GREEN: {
     label: 'GREEN',
-    lamp: 'var(--sig-green-lamp)',
+    lamp: 'var(--sig-green)',
     text: 'var(--sig-green-fg)',
     bg: 'var(--sig-green-bg)',
     border: 'var(--sig-green-border)',
@@ -26,7 +25,7 @@ const SIGNAL_META = {
   },
   RED: {
     label: 'RED',
-    lamp: 'var(--sig-red-lamp)',
+    lamp: 'var(--sig-red)',
     text: 'var(--sig-red-fg)',
     bg: 'var(--sig-red-bg)',
     border: 'var(--sig-red-border)',
@@ -49,28 +48,18 @@ const DEFAULT_LANES = [
 
 const DIRS = ['N', 'E', 'S', 'W']
 const CAM_POS = { N: 0, E: 1, S: 2, W: 3 }
-const THEME_KEY = 'edge-console-theme'
+const THEME_KEY = 'ember-studio-theme'
 
-const NAV_GROUPS = [
-  {
-    label: 'Operations',
-    items: [
-      { id: 'dashboard', label: 'Overview', icon: LayoutDashboard },
-      { id: 'monitor', label: 'Camera Feeds', icon: Video },
-    ],
-  },
-  {
-    label: 'System',
-    items: [
-      { id: 'config', label: 'Configuration', icon: SlidersHorizontal },
-    ],
-  },
+const NAV_ITEMS = [
+  { id: 'dashboard', label: 'Overview' },
+  { id: 'monitor', label: 'Camera Feeds' },
+  { id: 'config', label: 'Configuration' },
 ]
 
-const PAGE_TITLES = {
-  dashboard: 'Location Node 01',
-  monitor: 'Camera Feeds',
-  config: 'Configuration',
+const PAGE_META = {
+  dashboard: { eyebrow: '/location-node-01', title: 'Intersection Overview', subtitle: 'Adaptive signal telemetry and live hardware override' },
+  monitor: { eyebrow: '/camera-feeds', title: 'Camera Feeds', subtitle: 'Approach snapshots and vehicle queue counts' },
+  config: { eyebrow: '/configuration', title: 'Configuration', subtitle: 'Octagon layout, conflict matrix, and fallback phases' },
 }
 
 const now = () => new Date().toLocaleTimeString('en-GB')
@@ -166,74 +155,58 @@ function deriveState(status, config, clock) {
 
 /* ───────────── shared UI primitives ───────────── */
 
-function StatusPill({ tone = 'OFF', children }) {
+function Chip({ tone = 'OFF', children }) {
   const m = SIGNAL_META[tone] || SIGNAL_META.OFF
   return (
     <span
-      className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold tracking-wide"
-      style={{ backgroundColor: m.bg, color: m.text, borderColor: m.border }}
+      className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold uppercase tracking-wide"
+      style={{ backgroundColor: m.bg, color: m.text }}
     >
-      <span
-        aria-hidden="true"
-        className="h-1.5 w-1.5 rounded-full"
-        style={{ backgroundColor: m.lamp }}
-      />
+      <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: m.lamp }} />
       {children}
     </span>
   )
 }
 
-function Panel({ title, right, className = '', children }) {
-  return (
-    <section className={`card-surface flex min-w-0 flex-col p-5 md:p-6 ${className}`}>
-      {(title || right) && (
-        <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          {title && (
-            <h2 className="text-base font-bold tracking-tight" style={{ color: 'var(--fg-strong)' }}>
-              {title}
-            </h2>
-          )}
-          {right}
-        </header>
-      )}
-      {children}
-    </section>
-  )
+function ModeChip({ state }) {
+  if (!state.connected) return <Chip tone="OFF">Disconnected</Chip>
+  if (state.emergency) return <Chip tone="RED">Preemption</Chip>
+  if (state.isFault) return <Chip tone="RED">Fault</Chip>
+  if (state.manual) return <Chip tone="YELLOW">Manual</Chip>
+  return <Chip tone="GREEN">Adaptive</Chip>
 }
 
-function Meter({ value, max = 100, warn = 70, label }) {
+function ProgressBar({ value, max = 100, label, valueText, color = 'var(--primary)' }) {
   const pct = Math.max(0, Math.min(100, (value / max) * 100))
-  const isWarn = value >= warn
   return (
-    <div
-      role="progressbar"
-      aria-label={label}
-      aria-valuenow={Math.round(value)}
-      aria-valuemin={0}
-      aria-valuemax={max}
-      className="h-2 w-full overflow-hidden rounded-full"
-      style={{ backgroundColor: 'var(--surface-soft)' }}
-    >
+    <div>
+      {(label || valueText) && (
+        <div className="mb-1.5 flex items-center justify-between gap-2 text-sm">
+          <span style={{ color: 'var(--fg-secondary)' }}>{label}</span>
+          <span className="font-mono text-xs font-semibold tabular-nums" style={{ color: 'var(--fg)' }}>
+            {valueText}
+          </span>
+        </div>
+      )}
       <div
-        className="h-full rounded-full transition-all duration-300"
-        style={{
-          width: `${pct}%`,
-          backgroundColor: isWarn ? 'var(--accent)' : 'var(--fg-muted)',
-        }}
-      />
+        role="progressbar"
+        aria-label={label}
+        aria-valuenow={Math.round(value)}
+        aria-valuemin={0}
+        aria-valuemax={max}
+        className="h-1 w-full overflow-hidden rounded-full"
+        style={{ backgroundColor: 'var(--surface-raised)' }}
+      >
+        <div
+          className="h-full rounded-full transition-all duration-300 ease-out"
+          style={{ width: `${pct}%`, backgroundColor: color }}
+        />
+      </div>
     </div>
   )
 }
 
-function ModeBadge({ state }) {
-  if (!state.connected) return <StatusPill tone="OFF">DISCONNECTED</StatusPill>
-  if (state.emergency) return <StatusPill tone="RED">PREEMPTION</StatusPill>
-  if (state.isFault) return <StatusPill tone="RED">FAULT</StatusPill>
-  if (state.manual) return <StatusPill tone="YELLOW">MANUAL</StatusPill>
-  return <StatusPill tone="GREEN">ADAPTIVE</StatusPill>
-}
-
-/* ───────────── intersection diagrams ───────────── */
+/* ───────────── diagrams ───────────── */
 
 function IntersectionDiagram({ state }) {
   const { laneGroups, signals, queues, connected } = state
@@ -242,8 +215,8 @@ function IntersectionDiagram({ state }) {
 
   if (!N) {
     return (
-      <svg viewBox="0 0 320 320" className="mx-auto w-full max-w-[360px]" role="img" aria-label="Intersection diagram waiting for configuration">
-        <text x="160" y="160" textAnchor="middle" dominantBaseline="central" style={{ fill: 'var(--fg-muted)', fontSize: 13 }}>
+      <svg viewBox="0 0 320 320" className="mx-auto w-full max-w-[380px]" role="img" aria-label="Intersection diagram waiting for configuration">
+        <text x="160" y="160" textAnchor="middle" dominantBaseline="central" style={{ fill: 'var(--fg-secondary)', fontSize: 13 }}>
           {connected ? 'Waiting for configuration' : 'Disconnected: waiting for backend'}
         </text>
       </svg>
@@ -251,7 +224,7 @@ function IntersectionDiagram({ state }) {
   }
 
   return (
-    <svg viewBox="0 0 320 320" className="mx-auto w-full max-w-[360px]" role="img" aria-label="Intersection signal and queue diagram">
+    <svg viewBox="0 0 320 320" className="mx-auto w-full max-w-[380px]" role="img" aria-label="Intersection signal and queue diagram">
       <circle cx={cx} cy={cy} r={hubR} style={{ fill: 'var(--hub-fill)', stroke: 'var(--hub-stroke)' }} strokeWidth="1.5" />
       {laneGroups.map((arm, i) => {
         const angleDeg = i * (360 / N)
@@ -298,7 +271,7 @@ function IntersectionDiagram({ state }) {
                     const by = hy + s * (lampR + 7 + idx * 9)
                     return <rect key={idx} x={bx - 3} y={by - 3} width={6} height={6} rx="1" style={{ fill: 'var(--queue-fill)' }} />
                   })}
-                  <circle cx={hx} cy={hy} r={lampR + 2.5} style={{ fill: 'var(--lamp-housing)' }} />
+                  <circle cx={hx} cy={hy} r={lampR + 2} style={{ fill: 'var(--lamp-housing)' }} />
                   <circle cx={hx} cy={hy} r={lampR - 0.5} style={{ fill: m.lamp }} />
                   <text
                     x={lx}
@@ -306,8 +279,8 @@ function IntersectionDiagram({ state }) {
                     textAnchor="middle"
                     dominantBaseline="central"
                     fontSize="11"
-                    fontWeight="700"
-                    style={{ fill: 'var(--fg-strong)' }}
+                    fontWeight="600"
+                    style={{ fill: 'var(--fg)', fontFamily: 'var(--font-mono)' }}
                     transform={`rotate(${-angleDeg}, ${lx}, ${ly})`}
                   >
                     S{sid}
@@ -332,18 +305,18 @@ function ConstructionDiagram({ state }) {
   const q1 = Math.min(Math.max(Math.round(queues[s1 ?? -1] ?? 0), 0), 4)
 
   return (
-    <svg viewBox="0 0 320 260" className="mx-auto w-full max-w-[360px]" role="img" aria-label="Single-lane construction zone diagram">
-      <rect x="0" y="90" width="320" height="80" rx="6" style={{ fill: 'var(--road-fill)' }} />
+    <svg viewBox="0 0 320 260" className="mx-auto w-full max-w-[380px]" role="img" aria-label="Single-lane construction zone diagram">
+      <rect x="0" y="90" width="320" height="80" rx="8" style={{ fill: 'var(--road-fill)' }} />
       <line x1="0" y1="130" x2="320" y2="130" style={{ stroke: 'var(--road-dash)' }} strokeWidth="2" strokeDasharray="10 8" />
-      <rect x="116" y="94" width="88" height="32" rx="4" style={{ fill: '#ffb74d', stroke: '#874b00' }} strokeWidth="1" />
-      <text x="160" y="111" textAnchor="middle" dominantBaseline="middle" fontSize="9.5" fontWeight="700" fill="#2b1e00">
+      <rect x="114" y="94" width="92" height="32" rx="4" style={{ fill: '#f59e0b' }} />
+      <text x="160" y="111" textAnchor="middle" dominantBaseline="middle" fontSize="9.5" fontWeight="600" fill="#1c1917">
         WORK ZONE
       </text>
 
       <g>
         <circle cx="96" cy="150" r="10" style={{ fill: 'var(--lamp-housing)' }} />
         <circle cx="96" cy="150" r="7" style={{ fill: m0.lamp }} />
-        <text x="96" y="190" textAnchor="middle" fontSize="12" fontWeight="700" style={{ fill: 'var(--fg-strong)' }}>
+        <text x="96" y="190" textAnchor="middle" fontSize="12" fontWeight="600" style={{ fill: 'var(--fg)', fontFamily: 'var(--font-mono)' }}>
           {s0 != null ? `S${s0}` : 'Unassigned'}
         </text>
         {Array.from({ length: q0 }).map((_, i) => (
@@ -354,7 +327,7 @@ function ConstructionDiagram({ state }) {
       <g>
         <circle cx="224" cy="110" r="10" style={{ fill: 'var(--lamp-housing)' }} />
         <circle cx="224" cy="110" r="7" style={{ fill: m1.lamp }} />
-        <text x="224" y="72" textAnchor="middle" fontSize="12" fontWeight="700" style={{ fill: 'var(--fg-strong)' }}>
+        <text x="224" y="72" textAnchor="middle" fontSize="12" fontWeight="600" style={{ fill: 'var(--fg)', fontFamily: 'var(--font-mono)' }}>
           {s1 != null ? `S${s1}` : 'Unassigned'}
         </text>
         {Array.from({ length: q1 }).map((_, i) => (
@@ -365,9 +338,9 @@ function ConstructionDiagram({ state }) {
   )
 }
 
-/* ───────────── dashboard sections ───────────── */
+/* ───────────── overview sections (borderless editorial rhythm) ───────────── */
 
-function PhasePanel({ state, onResync }) {
+function PhaseSection({ state, onResync }) {
   const { connected, master_state, manual, emergency, isFault, isTransitioning, clearanceRemaining, greenStreams, yellowStreams } = state
   const peakRef = useRef(null)
   const stopwatchRef = useRef({ key: null, start: null })
@@ -396,102 +369,73 @@ function PhasePanel({ state, onResync }) {
       ? yellowStreams.map((s) => `S${s}`).join(' + ')
       : 'None'
 
-  if (emergency) {
-    return (
-      <Panel title="Active Phase" right={<StatusPill tone="RED">ALL RED</StatusPill>}>
-        <p className="text-4xl font-bold tracking-tight" style={{ color: 'var(--sig-red-fg)' }}>All red</p>
-        <p className="mt-2 text-sm" style={{ color: 'var(--fg-muted)' }}>
-          Preemption is active. Every signal head is holding red until you resume adaptive mode.
-        </p>
-      </Panel>
-    )
-  }
+  return (
+    <div>
+      <p className="type-eyebrow mb-2">/active-phase</p>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="type-h3" style={{ color: 'var(--fg)' }}>
+          Active Phase
+        </h2>
+        {emergency ? <Chip tone="RED">All Red</Chip>
+          : isFault ? <Chip tone="RED">Fault</Chip>
+          : manual ? <Chip tone="YELLOW">Manual Hold</Chip>
+          : !connected ? <Chip tone="OFF">Offline</Chip>
+          : <Chip tone={greenStreams.length ? 'GREEN' : 'YELLOW'}>{activeLabel}</Chip>}
+      </div>
 
-  if (isFault) {
-    return (
-      <Panel
-        title="Active Phase"
-        right={
-          <button
-            type="button"
-            onClick={onResync}
-            className="min-h-[44px] rounded-md border px-3 py-1.5 text-xs font-semibold transition sm:min-h-[36px]"
-            style={{ backgroundColor: 'var(--sig-red-bg)', color: 'var(--sig-red-fg)', borderColor: 'var(--sig-red-border)' }}
-          >
+      {emergency ? (
+        <p className="text-sm" style={{ color: 'var(--fg-secondary)' }}>
+          Preemption is active. Every signal head is holding red until you resume adaptive control.
+        </p>
+      ) : isFault ? (
+        <div className="space-y-3">
+          <p className="text-sm" style={{ color: 'var(--fg-secondary)' }}>
+            The ESP32-S3 serial link is down or reported a fault. Check the connection, then resync hardware.
+          </p>
+          <button type="button" onClick={onResync} className="ember-btn-secondary min-h-[40px] px-4 text-sm">
             Resync hardware
           </button>
-        }
-      >
-        <p className="text-4xl font-bold tracking-tight" style={{ color: 'var(--sig-red-fg)' }}>Fault</p>
-        <p className="mt-2 text-sm" style={{ color: 'var(--fg-muted)' }}>
-          ESP32-S3 serial link is down or reported a fault. Run Resync hardware after checking the cable.
-        </p>
-      </Panel>
-    )
-  }
-
-  if (manual) {
-    return (
-      <Panel title="Active Phase" right={<StatusPill tone="YELLOW">MANUAL</StatusPill>}>
-        <p className="text-4xl font-bold tracking-tight" style={{ color: 'var(--sig-yellow-fg)' }}>Manual hold</p>
-        <p className="mt-2 text-sm" style={{ color: 'var(--fg-muted)' }}>
-          Adaptive FSM is paused. Currently lit: <strong style={{ color: 'var(--fg-strong)' }}>{activeLabel}</strong>
-        </p>
-      </Panel>
-    )
-  }
-
-  if (!connected) {
-    return (
-      <Panel title="Active Phase" right={<StatusPill tone="OFF">OFFLINE</StatusPill>}>
-        <p className="text-3xl font-bold tracking-tight" style={{ color: 'var(--fg-muted)' }}>Waiting for telemetry</p>
-        <p className="mt-2 text-sm" style={{ color: 'var(--fg-muted)' }}>
-          Connect the Master WebBridge service to view active signal phases and clearance timing.
-        </p>
-      </Panel>
-    )
-  }
-
-  const progress = isTransitioning && peakRef.current ? Math.round((clearanceRemaining / peakRef.current) * 100) : 0
-  const showSec = isTransitioning ? Math.ceil(clearanceRemaining) : (elapsed ?? 0)
-
-  return (
-    <Panel title="Active Phase" right={<StatusPill tone={greenStreams.length ? 'GREEN' : 'YELLOW'}>{activeLabel}</StatusPill>}>
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--fg-muted)' }}>
-            {isTransitioning ? 'Clearance countdown' : `FSM state: ${master_state}`}
-          </p>
-          <p className="mt-1 text-3xl font-bold tracking-tight" style={{ color: 'var(--fg-strong)' }}>
-            {activeLabel}
-          </p>
         </div>
-        <p
-          className="font-mono text-5xl font-semibold leading-none tabular-nums md:text-6xl"
-          style={{ color: isTransitioning ? 'var(--sig-yellow-fg)' : 'var(--sig-green-fg)' }}
-        >
-          {String(showSec).padStart(2, '0')}
-          <span className="ml-1 text-xl font-normal" style={{ color: 'var(--fg-muted)' }}>s</span>
+      ) : manual ? (
+        <p className="text-sm" style={{ color: 'var(--fg-secondary)' }}>
+          Adaptive FSM is paused. Currently lit: <strong className="font-mono font-semibold" style={{ color: 'var(--fg)' }}>{activeLabel}</strong>
         </p>
-      </div>
-      {isTransitioning && (
-        <div
-          className="mt-5 h-2 overflow-hidden rounded-full"
-          style={{ backgroundColor: 'var(--surface-soft)' }}
-          role="progressbar"
-          aria-label="Clearance transition progress"
-          aria-valuenow={progress}
-          aria-valuemin={0}
-          aria-valuemax={100}
-        >
-          <div className="h-full rounded-full transition-all duration-300 ease-linear" style={{ width: `${progress}%`, backgroundColor: 'var(--accent)' }} />
+      ) : !connected ? (
+        <p className="text-sm" style={{ color: 'var(--fg-secondary)' }}>
+          Waiting for telemetry from the Master WebBridge service to show active phases and timing.
+        </p>
+      ) : (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: 'var(--fg-secondary)' }}>
+                {isTransitioning ? 'Clearance countdown' : `FSM state: ${master_state}`}
+              </p>
+              <p className="type-h2 mt-1" style={{ color: 'var(--fg)' }}>
+                {activeLabel}
+              </p>
+            </div>
+            <p className="font-mono leading-none tabular-nums" style={{ fontSize: 'var(--font-h0-size)', fontWeight: 500, color: 'var(--fg)', letterSpacing: '-1.8px' }}>
+              {String(isTransitioning ? Math.ceil(clearanceRemaining) : (elapsed ?? 0)).padStart(2, '0')}
+              <span className="ml-1 text-xl font-normal" style={{ color: 'var(--fg-secondary)' }}>s</span>
+            </p>
+          </div>
+          {isTransitioning && (
+            <ProgressBar
+              value={peakRef.current ? (clearanceRemaining / peakRef.current) * 100 : 0}
+              max={100}
+              label="Clearance transition"
+              valueText={`${Math.ceil(clearanceRemaining)}s left`}
+              color="var(--primary)"
+            />
+          )}
         </div>
       )}
-    </Panel>
+    </div>
   )
 }
 
-function EmergencyPanel({ emergency, connected, onToggle }) {
+function SafetyOverrideSection({ emergency, connected, onToggle }) {
   const [armed, setArmed] = useState(false)
   useEffect(() => {
     if (!armed) return
@@ -514,195 +458,106 @@ function EmergencyPanel({ emergency, connected, onToggle }) {
   }
 
   return (
-    <Panel title="Safety Override">
-      <button
-        type="button"
-        disabled={!connected}
-        onClick={handleClick}
-        className="flex min-h-[52px] w-full items-center justify-center gap-2.5 rounded-lg px-4 py-3 text-base font-bold transition disabled:opacity-45"
-        style={
-          emergency
-            ? { backgroundColor: 'var(--fg-strong)', color: 'var(--bg)' }
-            : armed
-              ? { backgroundColor: '#991b1b', color: '#ffffff' }
-              : { backgroundColor: 'var(--sig-red)', color: '#ffffff' }
-        }
-      >
-        {emergency ? (
-          <><RotateCcw size={18} aria-hidden="true" />Resume adaptive control</>
-        ) : armed ? (
-          <><AlertTriangle size={18} aria-hidden="true" />Click again to force all-red</>
-        ) : (
-          <><Siren size={18} aria-hidden="true" />Trigger emergency all-red</>
-        )}
-      </button>
-      <p className="mt-3 text-sm" style={{ color: 'var(--fg-muted)' }}>
-        {!connected
-          ? 'Locked while Master WebBridge is offline.'
-          : emergency
-            ? 'All signal heads are holding red. Resuming returns control to the adaptive FSM.'
-            : armed
-              ? 'Confirmation window open for 3 seconds.'
-              : 'Requires two clicks to force every lamp to red immediately.'}
-      </p>
-    </Panel>
+    <div className="ember-band pt-6">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <p className="type-eyebrow mb-1">/safety-override</p>
+          <h3 className="type-h4" style={{ color: 'var(--fg)' }}>Safety Override</h3>
+          <p className="mt-0.5 text-sm" style={{ color: 'var(--fg-secondary)' }}>
+            {!connected
+              ? 'Locked while Master WebBridge is offline.'
+              : emergency
+                ? 'All lamps are red. Resuming restores adaptive scheduling.'
+                : armed
+                  ? 'Confirmation window open for 3 seconds.'
+                  : 'Press twice to force every signal head to red.'}
+          </p>
+        </div>
+        <button
+          type="button"
+          disabled={!connected}
+          onClick={handleClick}
+          className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-lg px-5 text-sm font-semibold transition disabled:opacity-45 sm:min-h-[40px]"
+          style={
+            emergency
+              ? { backgroundColor: 'var(--fg)', color: 'var(--bg)' }
+              : armed
+                ? { backgroundColor: '#991b1b', color: '#fafaf9' }
+                : { backgroundColor: 'var(--sig-red)', color: '#fafaf9' }
+          }
+        >
+          {emergency ? (
+            <><RotateCcw size={16} aria-hidden="true" />Resume adaptive</>
+          ) : armed ? (
+            <><AlertTriangle size={16} aria-hidden="true" />Confirm all-red</>
+          ) : (
+            <><Siren size={16} aria-hidden="true" />Emergency all-red</>
+          )}
+        </button>
+      </div>
+    </div>
   )
 }
 
-function HealthPanel({ state }) {
+function HealthSection({ state }) {
   const { connected, cpu, ram, esp32Online } = state
   const showCpu = typeof cpu === 'number'
   const showRam = typeof ram === 'number'
-  const hot = showCpu && cpu >= 70
 
   return (
-    <Panel title="System & Link Health" className="h-full">
+    <div className="ember-band space-y-5 pt-6">
+      <div>
+        <p className="type-eyebrow mb-1">/node-health</p>
+        <h3 className="type-h4" style={{ color: 'var(--fg)' }}>Node Health</h3>
+      </div>
+
       {showCpu || showRam ? (
-        <div className="space-y-5">
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
           {showCpu && (
-            <div>
-              <div className="mb-1.5 flex items-center justify-between text-sm">
-                <span style={{ color: 'var(--fg-muted)' }}>CPU temperature</span>
-                <span className="font-mono font-semibold tabular-nums" style={{ color: hot ? 'var(--accent-text)' : 'var(--fg-strong)' }}>
-                  {cpu.toFixed(1)} °C
-                </span>
-              </div>
-              <Meter value={cpu} max={90} warn={70} label="CPU temperature" />
-            </div>
+            <ProgressBar
+              value={cpu}
+              max={90}
+              label="CPU temperature"
+              valueText={`${cpu.toFixed(1)} °C`}
+              color={cpu >= 70 ? 'var(--accent-amber)' : 'var(--primary)'}
+            />
           )}
           {showRam && (
-            <div>
-              <div className="mb-1.5 flex items-center justify-between text-sm">
-                <span style={{ color: 'var(--fg-muted)' }}>RAM usage</span>
-                <span className="font-mono font-semibold tabular-nums" style={{ color: 'var(--fg-strong)' }}>
-                  {ram.toFixed(1)}%
-                </span>
-              </div>
-              <Meter value={ram} max={100} warn={80} label="RAM usage" />
-            </div>
+            <ProgressBar
+              value={ram}
+              max={100}
+              label="RAM usage"
+              valueText={`${ram.toFixed(1)}%`}
+              color={ram >= 80 ? 'var(--accent-amber)' : 'var(--primary)'}
+            />
           )}
         </div>
       ) : (
-        <div className="rounded-lg px-3.5 py-3 text-sm" style={{ backgroundColor: 'var(--surface-soft)', color: 'var(--fg-muted)' }}>
-          <p className="font-semibold" style={{ color: 'var(--fg-strong)' }}>No host metrics</p>
-          <p className="mt-0.5">CPU temperature and RAM appear once telemetry packets arrive from the Raspberry Pi.</p>
-        </div>
+        <p className="text-sm" style={{ color: 'var(--fg-secondary)' }}>
+          No host metrics received yet. CPU and RAM appear once Raspberry Pi telemetry arrives.
+        </p>
       )}
 
-      <div className="mt-6 border-t pt-4" style={{ borderColor: 'var(--border)' }}>
-        <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--fg-muted)' }}>
-          Connections
-        </h3>
-        <ul className="space-y-3 text-sm">
-          <li className="flex items-center justify-between gap-2">
-            <span className="flex items-center gap-2" style={{ color: 'var(--fg)' }}>
-              {connected ? <Wifi size={15} aria-hidden="true" style={{ color: 'var(--sig-green)' }} /> : <WifiOff size={15} aria-hidden="true" style={{ color: 'var(--fg-muted)' }} />}
-              Master WebBridge
-            </span>
-            <StatusPill tone={connected ? 'GREEN' : 'OFF'}>{connected ? 'Online' : 'Offline'}</StatusPill>
-          </li>
-          <li className="flex items-center justify-between gap-2">
-            <span className="flex items-center gap-2" style={{ color: 'var(--fg)' }}>
-              {esp32Online ? <Server size={15} aria-hidden="true" style={{ color: 'var(--sig-green)' }} /> : <Server size={15} aria-hidden="true" style={{ color: 'var(--sig-yellow)' }} />}
-              ESP32-S3 serial
-            </span>
-            <StatusPill tone={esp32Online ? 'GREEN' : 'YELLOW'}>{esp32Online ? 'Online' : 'Offline'}</StatusPill>
-          </li>
-        </ul>
-      </div>
-    </Panel>
-  )
-}
-
-function StreamTablePanel({ rows, connected }) {
-  return (
-    <Panel title="Active Stream Queues" className="h-full">
-      <div className="overflow-x-auto rounded-lg border" style={{ borderColor: 'var(--border)' }}>
-        <table className="min-w-full border-collapse text-left text-sm">
-          <thead>
-            <tr className="h-12" style={{ backgroundColor: 'var(--table-head-bg)', color: 'var(--table-head-fg)' }}>
-              <th scope="col" className="px-4 text-xs font-semibold uppercase tracking-wider">Stream</th>
-              <th scope="col" className="px-4 text-xs font-semibold uppercase tracking-wider">Lanes</th>
-              <th scope="col" className="px-4 text-xs font-semibold uppercase tracking-wider">Lamp</th>
-              <th scope="col" className="px-4 text-right text-xs font-semibold uppercase tracking-wider">Queue</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.length === 0 ? (
-              <tr>
-                <td colSpan={4} className="px-4 py-6 text-center text-sm" style={{ color: 'var(--fg-muted)' }}>
-                  No active streams configured. Open Configuration to enable streams.
-                </td>
-              </tr>
-            ) : (
-              rows.map((row, idx) => (
-                <tr
-                  key={row.id}
-                  className="border-t"
-                  style={{
-                    borderColor: 'var(--border)',
-                    backgroundColor: idx % 2 === 1 ? 'var(--table-stripe)' : 'transparent',
-                  }}
-                >
-                  <td className="px-4 py-2.5 font-mono font-semibold" style={{ color: 'var(--fg-strong)' }}>
-                    S{row.id}
-                  </td>
-                  <td className="px-4 py-2.5 tabular-nums" style={{ color: 'var(--fg-muted)' }}>
-                    {row.laneCount}
-                  </td>
-                  <td className="px-4 py-2.5">
-                    <StatusPill tone={row.color}>{row.color}</StatusPill>
-                  </td>
-                  <td className="px-4 py-2.5 text-right font-mono tabular-nums" style={{ color: 'var(--fg-strong)' }}>
-                    {connected ? Math.round(row.queue) : 'n/a'}
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
-      <p className="mt-3 text-xs" style={{ color: 'var(--fg-muted)' }}>
-        Live snapshots from backend telemetry. Historical traffic trends are not emitted by this node.
-      </p>
-    </Panel>
-  )
-}
-
-function LogsPanel({ logs }) {
-  return (
-    <Panel title="Recent FSM Logs" className="h-full">
-      {logs.length === 0 ? (
-        <div className="rounded-lg px-4 py-6 text-center text-sm" style={{ backgroundColor: 'var(--surface-soft)', color: 'var(--fg-muted)' }}>
-          No log entries received yet. Connect Master WebBridge to stream controller events.
+      <div className="flex flex-wrap gap-x-8 gap-y-3 text-sm">
+        <div className="flex items-center gap-2.5">
+          {connected ? <Wifi size={15} aria-hidden="true" style={{ color: 'var(--sig-green)' }} /> : <WifiOff size={15} aria-hidden="true" style={{ color: 'var(--fg-secondary)' }} />}
+          <span style={{ color: 'var(--fg)' }}>Master WebBridge</span>
+          <Chip tone={connected ? 'GREEN' : 'OFF'}>{connected ? 'Online' : 'Offline'}</Chip>
         </div>
-      ) : (
-        <ul className="max-h-[280px] divide-y overflow-y-auto pr-1" style={{ borderColor: 'var(--border)' }}>
-          {logs.slice(0, 12).map((l, i) => (
-            <li
-              key={`${l.t}-${i}`}
-              className="flex items-start justify-between gap-3 py-2.5 text-sm"
-              style={{ borderColor: 'var(--border)' }}
-            >
-              <span className="min-w-0 break-words" style={{ color: 'var(--fg)' }}>{l.msg}</span>
-              <span className="shrink-0 font-mono text-xs tabular-nums" style={{ color: 'var(--fg-muted)' }}>{l.t}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Panel>
+        <div className="flex items-center gap-2.5">
+          <Server size={15} aria-hidden="true" style={{ color: esp32Online ? 'var(--sig-green)' : 'var(--sig-yellow)' }} />
+          <span style={{ color: 'var(--fg)' }}>ESP32-S3 serial</span>
+          <Chip tone={esp32Online ? 'GREEN' : 'YELLOW'}>{esp32Online ? 'Online' : 'Offline'}</Chip>
+        </div>
+      </div>
+    </div>
   )
 }
-
-/* ───────────── manual lamp control ───────────── */
 
 function SignalHead({ color, onPick, disabled, label }) {
   return (
     <div className="flex flex-col items-center gap-2">
-      <div
-        className="flex flex-col gap-2 rounded-lg p-2"
-        style={{ backgroundColor: 'var(--lamp-housing)' }}
-      >
+      <div className="flex flex-col gap-2 rounded-lg p-2" style={{ backgroundColor: 'var(--lamp-housing)' }}>
         {['RED', 'YELLOW', 'GREEN'].map((c) => {
           const on = color === c
           const m = SIGNAL_META[c]
@@ -718,50 +573,56 @@ function SignalHead({ color, onPick, disabled, label }) {
               className="h-10 w-10 rounded-full border-2 transition sm:h-9 sm:w-9"
               style={{
                 backgroundColor: on ? m.lamp : 'var(--lamp-off)',
-                borderColor: on ? '#ffffff' : 'transparent',
+                borderColor: on ? '#fafaf9' : 'transparent',
                 opacity: disabled && !on ? 0.5 : 1,
               }}
             />
           )
         })}
       </div>
-      <span className="font-mono text-xs font-semibold" style={{ color: 'var(--fg-strong)' }}>
-        {label}
-      </span>
+      <span className="font-mono text-xs font-semibold" style={{ color: 'var(--fg)' }}>{label}</span>
     </div>
   )
 }
 
-function ManualPanel({ state, dispatch }) {
+function ManualSection({ state, dispatch }) {
   const { manual, emergency, signals, laneGroups, connected } = state
   const editable = manual && !emergency && connected
 
-  const pick = (sid, color) => {
-    if (!editable) return
-    dispatch({ type: 'manual-set', sid, color })
-  }
-
   return (
-    <Panel
-      title="Manual Lamp Control (ESP32)"
-      right={
+    <section className="ember-band pt-8 md:pt-10">
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+        <div className="max-w-xl">
+          <p className="type-eyebrow mb-2">/manual-control</p>
+          <h2 className="type-h2" style={{ color: 'var(--fg)' }}>
+            Manual Lamp Control
+          </h2>
+          <p className="type-p2 mt-2" style={{ color: 'var(--fg-secondary)' }}>
+            {!connected
+              ? 'Backend is offline. Manual lamp controls are locked.'
+              : emergency
+                ? 'Preemption is active. Resume adaptive control before overriding lamps.'
+                : manual
+                  ? 'Adaptive FSM is paused. Click a lamp circle to send CMD_MANUAL_SET, or click a lit lamp to turn it off.'
+                  : 'Showing live lamp states from ESP32-S3. Enable manual mode to override individual streams.'}
+          </p>
+        </div>
+
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => dispatch({ type: 'test-lamps' })}
             disabled={!editable}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-semibold transition disabled:opacity-45 sm:min-h-[36px]"
-            style={{ borderColor: 'var(--control-border)', color: 'var(--fg-strong)', backgroundColor: 'var(--surface-card)' }}
+            className="ember-btn-secondary inline-flex min-h-[40px] items-center gap-1.5 px-3 text-sm disabled:opacity-45"
           >
-            <Play size={13} aria-hidden="true" />
+            <Play size={14} aria-hidden="true" />
             Test lamps
           </button>
           <button
             type="button"
             onClick={() => dispatch({ type: 'manual-all', color: 'OFF' })}
             disabled={!editable}
-            className="min-h-[44px] rounded-md border px-3 py-1.5 text-xs font-semibold transition disabled:opacity-45 sm:min-h-[36px]"
-            style={{ borderColor: 'var(--control-border)', color: 'var(--fg-strong)', backgroundColor: 'var(--surface-card)' }}
+            className="ember-btn-secondary min-h-[40px] px-3 text-sm disabled:opacity-45"
           >
             All off
           </button>
@@ -769,58 +630,40 @@ function ManualPanel({ state, dispatch }) {
             type="button"
             onClick={() => dispatch({ type: 'manual-all', color: 'RED' })}
             disabled={!editable}
-            className="min-h-[44px] rounded-md border px-3 py-1.5 text-xs font-semibold transition disabled:opacity-45 sm:min-h-[36px]"
-            style={{ borderColor: 'var(--control-border)', color: 'var(--fg-strong)', backgroundColor: 'var(--surface-card)' }}
+            className="ember-btn-secondary min-h-[40px] px-3 text-sm disabled:opacity-45"
           >
             All red
           </button>
+          {/* Single primary terracotta CTA on Overview */}
           <button
             type="button"
             role="switch"
             aria-checked={manual}
             disabled={emergency || !connected}
             onClick={() => dispatch({ type: 'manual-toggle' })}
-            className={`min-h-[44px] rounded-md px-3.5 py-1.5 text-xs font-bold transition disabled:opacity-45 sm:min-h-[36px] ${manual ? '' : 'btn-primary'}`}
-            style={
-              manual
-                ? { backgroundColor: 'var(--sig-yellow-bg)', color: 'var(--sig-yellow-fg)', border: '1px solid var(--sig-yellow-border)' }
-                : undefined
-            }
+            className={`${manual ? 'ember-btn-secondary' : 'ember-btn-primary'} min-h-[40px] px-4 text-sm disabled:opacity-45`}
+            style={manual ? { borderColor: 'var(--primary)', color: 'var(--primary-text)', backgroundColor: 'var(--primary-soft)' } : undefined}
           >
-            {manual ? 'Manual mode: ON' : 'Enable manual mode'}
+            {manual ? 'Exit manual mode' : 'Enable manual mode'}
           </button>
         </div>
-      }
-    >
-      <p className="mb-4 text-sm" style={{ color: 'var(--fg-muted)' }}>
-        {!connected
-          ? 'Backend is disconnected. Manual control is locked until telemetry reconnects.'
-          : emergency
-            ? 'Preemption is active. Resume adaptive control before overriding individual lamps.'
-            : manual
-              ? 'Adaptive FSM is paused. Select a lamp circle to send CMD_MANUAL_SET, or click an active lamp to turn it OFF.'
-              : 'Showing live lamp states from the ESP32-S3. Enable manual mode to override individual streams.'}
-      </p>
+      </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:gap-6">
         {laneGroups.map((arm, i) => {
           const streams = Array.isArray(arm.streams) ? arm.streams : []
-          const label = streams.length === 1 ? `Stream S${streams[0]}` : `Streams ${streams.map((s) => `S${s}`).join(' & ')}`
+          const title = streams.length === 1 ? `Stream S${streams[0]}` : `Streams ${streams.map((s) => `S${s}`).join(' & ')}`
           return (
-            <div
-              key={i}
-              className="rounded-lg p-4"
-              style={{ backgroundColor: 'var(--surface-soft)' }}
-            >
-              <h3 className="text-sm font-bold" style={{ color: 'var(--fg-strong)' }}>{label}</h3>
-              <div className="mt-3 flex justify-around gap-3">
+            <div key={i} className="ember-surface-flat p-5">
+              <h3 className="text-sm font-semibold" style={{ color: 'var(--fg)' }}>{title}</h3>
+              <div className="mt-4 flex justify-around gap-3">
                 {streams.map((sid) => (
                   <SignalHead
                     key={sid}
                     label={`S${sid}`}
                     color={signals[sid] ?? 'OFF'}
                     disabled={!editable}
-                    onPick={(c) => pick(sid, c)}
+                    onPick={(c) => editable && dispatch({ type: 'manual-set', sid, color: c })}
                   />
                 ))}
               </div>
@@ -828,79 +671,158 @@ function ManualPanel({ state, dispatch }) {
           )
         })}
       </div>
-    </Panel>
+    </section>
+  )
+}
+
+function StreamTableSection({ rows, connected }) {
+  return (
+    <div>
+      <p className="type-eyebrow mb-2">/stream-queues</p>
+      <h2 className="type-h3 mb-4" style={{ color: 'var(--fg)' }}>
+        Active Stream Queues
+      </h2>
+      <div className="overflow-x-auto">
+        <table className="min-w-full border-collapse text-left text-sm">
+          <thead>
+            <tr className="border-b" style={{ borderColor: 'var(--border)' }}>
+              <th scope="col" className="py-3 pr-4 text-[11px] font-semibold uppercase tracking-wide" style={{ color: 'var(--fg-secondary)' }}>Stream</th>
+              <th scope="col" className="px-4 py-3 text-[11px] font-semibold uppercase tracking-wide" style={{ color: 'var(--fg-secondary)' }}>Lanes</th>
+              <th scope="col" className="px-4 py-3 text-[11px] font-semibold uppercase tracking-wide" style={{ color: 'var(--fg-secondary)' }}>Lamp</th>
+              <th scope="col" className="py-3 pl-4 text-right text-[11px] font-semibold uppercase tracking-wide" style={{ color: 'var(--fg-secondary)' }}>Queue</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.length === 0 ? (
+              <tr>
+                <td colSpan={4} className="py-6 text-center" style={{ color: 'var(--fg-secondary)' }}>
+                  No active streams configured. Open Configuration to enable streams.
+                </td>
+              </tr>
+            ) : (
+              rows.map((row) => (
+                <tr key={row.id} className="border-b transition hover:bg-black/[0.02]" style={{ borderColor: 'var(--border)' }}>
+                  <td className="py-3 pr-4 font-mono font-semibold" style={{ color: 'var(--fg)' }}>S{row.id}</td>
+                  <td className="px-4 py-3 tabular-nums" style={{ color: 'var(--fg-secondary)' }}>{row.laneCount}</td>
+                  <td className="px-4 py-3"><Chip tone={row.color}>{row.color}</Chip></td>
+                  <td className="py-3 pl-4 text-right font-mono tabular-nums" style={{ color: 'var(--fg)' }}>
+                    {connected ? Math.round(row.queue) : 'n/a'}
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-3 text-xs" style={{ color: 'var(--fg-secondary)' }}>
+        Live telemetry values. Historical traffic trend series are not emitted by this node.
+      </p>
+    </div>
+  )
+}
+
+function LogsSection({ logs }) {
+  return (
+    <div>
+      <p className="type-eyebrow mb-2">/fsm-logs</p>
+      <h2 className="type-h3 mb-4" style={{ color: 'var(--fg)' }}>
+        Recent FSM Logs
+      </h2>
+      {logs.length === 0 ? (
+        <p className="ember-surface-flat px-4 py-6 text-center text-sm" style={{ color: 'var(--fg-secondary)' }}>
+          No log entries received yet. Connect Master WebBridge to stream controller events.
+        </p>
+      ) : (
+        <ul className="max-h-[300px] divide-y overflow-y-auto pr-1" style={{ borderColor: 'var(--border)' }}>
+          {logs.slice(0, 12).map((l, i) => (
+            <li key={`${l.t}-${i}`} className="flex items-start justify-between gap-3 py-3 text-sm" style={{ borderColor: 'var(--border)' }}>
+              <span className="min-w-0 break-words" style={{ color: 'var(--fg)' }}>{l.msg}</span>
+              <span className="shrink-0 font-mono text-xs tabular-nums" style={{ color: 'var(--fg-secondary)' }}>{l.t}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   )
 }
 
 /* ───────────── views ───────────── */
 
-function DashboardView({ state, dispatch, openMonitor, layout, setLayout, onResync }) {
+function OverviewView({ state, dispatch, openMonitor, layout, setLayout, onResync }) {
   return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <Panel
-          title="Intersection Map"
-          className="lg:col-span-5 lg:row-span-2"
-          right={
-            <label className="flex items-center gap-2 text-xs font-semibold" style={{ color: 'var(--fg-muted)' }}>
-              <span className="sr-only">Diagram layout</span>
-              <select
-                value={layout}
-                onChange={(e) => setLayout(e.target.value)}
-                className="min-h-[44px] rounded-md border px-2.5 py-1.5 text-xs font-semibold sm:min-h-[36px]"
-                style={{
-                  borderColor: 'var(--control-border)',
-                  backgroundColor: 'var(--surface-card)',
-                  color: 'var(--fg-strong)',
-                }}
-              >
-                <option value="intersection">4-way intersection</option>
-                <option value="construction">Construction zone</option>
-              </select>
-            </label>
-          }
-        >
+    <div className="space-y-10 md:space-y-12">
+      {/* Band 1: open 2-column operational stage (zero bento borders) */}
+      <section className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12 lg:gap-12">
+        <div className="lg:col-span-6">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b" style={{ borderColor: 'var(--border)' }}>
+            <div role="tablist" aria-label="Diagram view" className="flex gap-5">
+              {[
+                { id: 'intersection', label: '4-way intersection' },
+                { id: 'construction', label: 'Construction zone' },
+              ].map((tab) => {
+                const active = layout === tab.id
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setLayout(tab.id)}
+                    className="-mb-px min-h-[44px] border-b-2 text-sm font-semibold transition"
+                    style={
+                      active
+                        ? { borderColor: 'var(--primary)', color: 'var(--primary-text)' }
+                        : { borderColor: 'transparent', color: 'var(--fg-secondary)' }
+                    }
+                  >
+                    {tab.label}
+                  </button>
+                )
+              })}
+            </div>
+            <button
+              type="button"
+              onClick={openMonitor}
+              className="ember-btn-ghost min-h-[36px] px-2 text-sm"
+              style={{ color: 'var(--primary-text)' }}
+            >
+              View cameras
+            </button>
+          </div>
+
           <button
             type="button"
             onClick={openMonitor}
             aria-label="Open camera feeds view"
-            className="flex flex-1 flex-col items-center justify-center rounded-lg p-3 transition hover:opacity-95"
-            style={{ backgroundColor: 'var(--surface-soft)' }}
+            className="ember-surface-flat flex w-full items-center justify-center p-6 transition hover:opacity-95"
           >
             {layout === 'intersection' ? <IntersectionDiagram state={state} /> : <ConstructionDiagram state={state} />}
-            <span className="mt-3 text-xs font-semibold" style={{ color: 'var(--accent-text)' }}>
-              Open camera feeds
-            </span>
           </button>
-        </Panel>
-
-        <div className="lg:col-span-4">
-          <PhasePanel state={state} onResync={onResync} />
         </div>
 
-        <div className="lg:col-span-3 lg:row-span-2">
-          <HealthPanel state={state} />
-        </div>
-
-        <div className="lg:col-span-4">
-          <EmergencyPanel
+        <div className="space-y-6 lg:col-span-6">
+          <PhaseSection state={state} onResync={onResync} />
+          <SafetyOverrideSection
             emergency={state.emergency}
             connected={state.connected}
             onToggle={() => dispatch({ type: 'emergency' })}
           />
+          <HealthSection state={state} />
         </div>
-      </div>
+      </section>
 
-      <ManualPanel state={state} dispatch={dispatch} />
+      {/* Band 2: manual lamp control */}
+      <ManualSection state={state} dispatch={dispatch} />
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+      {/* Band 3: stream queues table + logs */}
+      <section className="ember-band grid grid-cols-1 gap-10 pt-8 md:pt-10 lg:grid-cols-12 lg:gap-12">
         <div className="lg:col-span-7">
-          <StreamTablePanel rows={state.streamRows} connected={state.connected} />
+          <StreamTableSection rows={state.streamRows} connected={state.connected} />
         </div>
         <div className="lg:col-span-5">
-          <LogsPanel logs={state.logs} />
+          <LogsSection logs={state.logs} />
         </div>
-      </div>
+      </section>
     </div>
   )
 }
@@ -917,8 +839,8 @@ function CameraTile({ dir, state, feed }) {
   const down = !hasSnapshot && !connected
 
   return (
-    <article className="card-surface overflow-hidden">
-      <div className="relative aspect-video overflow-hidden" style={{ backgroundColor: 'var(--surface-soft)' }}>
+    <article className="space-y-3">
+      <div className="relative aspect-video overflow-hidden rounded-xl" style={{ backgroundColor: 'var(--surface)' }}>
         {hasSnapshot ? (
           <img
             src={feed.image}
@@ -929,47 +851,44 @@ function CameraTile({ dir, state, feed }) {
           />
         ) : (
           <div className="flex h-full w-full flex-col items-center justify-center px-6 text-center">
-            <Video size={28} aria-hidden="true" style={{ color: 'var(--fg-muted)' }} />
-            <p className="mt-2 text-sm font-semibold" style={{ color: 'var(--fg-strong)' }}>
-              {down ? 'No camera snapshot' : 'Waiting for frame'}
+            <Video size={26} aria-hidden="true" style={{ color: 'var(--fg-secondary)' }} />
+            <p className="mt-2 text-sm font-semibold" style={{ color: 'var(--fg)' }}>
+              {down ? 'No snapshot received' : 'Waiting for next frame'}
             </p>
-            <p className="mt-1 max-w-xs text-xs" style={{ color: 'var(--fg-muted)' }}>
-              {down ? 'Connect Master WebBridge to receive snapshots for this approach.' : 'Bridge is online, waiting for the next image payload.'}
+            <p className="mt-1 max-w-xs text-xs" style={{ color: 'var(--fg-secondary)' }}>
+              {down ? 'Connect Master WebBridge to stream camera frames.' : 'Bridge connected; waiting for image payload.'}
             </p>
           </div>
         )}
 
         <span
-          className="absolute left-3 top-3 rounded-md px-2 py-0.5 text-xs font-bold tracking-wide"
-          style={{
-            backgroundColor: '#1a1612',
-            color: down ? '#fde68a' : '#ffffff',
-          }}
+          className="absolute left-3 top-3 rounded px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide"
+          style={{ backgroundColor: '#1c1917', color: down ? '#fde68a' : '#fafaf9' }}
         >
-          {down ? 'OFFLINE' : hasSnapshot ? 'SNAPSHOT' : 'WAITING'}
+          {down ? 'Offline' : hasSnapshot ? 'Snapshot' : 'Waiting'}
         </span>
         <span
-          className="absolute right-3 top-3 rounded-md px-2 py-0.5 font-mono text-xs tabular-nums"
-          style={{ backgroundColor: 'rgba(0, 0, 0, 0.78)', color: '#ffffff' }}
+          className="absolute right-3 top-3 rounded px-2 py-0.5 font-mono text-xs tabular-nums"
+          style={{ backgroundColor: 'rgba(28, 25, 23, 0.82)', color: '#fafaf9' }}
         >
           {feed?.captured_at || state.clock}
         </span>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h3 className="text-base font-bold" style={{ color: 'var(--fg-strong)' }}>
+          <h3 className="type-h4" style={{ color: 'var(--fg)' }}>
             Camera {dir}{' '}
-            <span className="font-mono text-sm font-medium" style={{ color: 'var(--fg-muted)' }}>
+            <span className="font-mono text-sm font-normal" style={{ color: 'var(--fg-secondary)' }}>
               {sid != null ? `S${sid}` : 'Unassigned'}
             </span>
           </h3>
-          <p className="mt-1 flex items-center gap-1.5 text-sm" style={{ color: 'var(--fg-muted)' }}>
+          <p className="mt-0.5 flex items-center gap-1.5 text-sm" style={{ color: 'var(--fg-secondary)' }}>
             <Car size={15} aria-hidden="true" />
-            {down ? 'No vehicle count available' : <><strong className="font-mono tabular-nums" style={{ color: 'var(--fg-strong)' }}>{count}</strong> vehicles detected</>}
+            {down ? 'No vehicle count available' : <><strong className="font-mono font-semibold tabular-nums" style={{ color: 'var(--fg)' }}>{count}</strong> vehicles detected</>}
           </p>
         </div>
-        <StatusPill tone={color}>{color}</StatusPill>
+        <Chip tone={color}>{color}</Chip>
       </div>
     </article>
   )
@@ -977,21 +896,17 @@ function CameraTile({ dir, state, feed }) {
 
 function MonitoringView({ state, feeds, connected, wsUrl }) {
   return (
-    <div className="space-y-4">
-      <div
-        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-4 py-3 text-sm"
-        style={{ backgroundColor: 'var(--surface-card)', borderColor: 'var(--border)' }}
-      >
-        <span style={{ color: 'var(--fg-muted)' }}>
-          WebSocket bridge:{' '}
-          <span className="font-mono" style={{ color: 'var(--fg-strong)' }}>{wsUrl}</span>
+    <div className="space-y-8">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-4 text-sm" style={{ borderColor: 'var(--border)' }}>
+        <span style={{ color: 'var(--fg-secondary)' }}>
+          WebSocket bridge: <code className="rounded px-1.5 py-0.5 text-xs" style={{ backgroundColor: 'var(--surface)', color: 'var(--fg)' }}>{wsUrl}</code>
         </span>
-        <StatusPill tone={connected ? 'GREEN' : 'OFF'}>
+        <Chip tone={connected ? 'GREEN' : 'OFF'}>
           {connected ? 'Connected' : 'Waiting for connection'}
-        </StatusPill>
+        </Chip>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-8 md:grid-cols-2 md:gap-10">
         {DIRS.map((d) => (
           <CameraTile key={d} dir={d} state={state} feed={feeds[d]} />
         ))}
@@ -1000,95 +915,7 @@ function MonitoringView({ state, feeds, connected, wsUrl }) {
   )
 }
 
-/* ───────────── application shell (dark frosted chrome) ───────────── */
-
-function SidebarContent({ page, collapsed, onSelect, onToggleCollapse, onCloseMobile, isMobile }) {
-  return (
-    <div className="flex h-full flex-col">
-      <div className="flex h-16 items-center justify-between gap-2 border-b px-4" style={{ borderColor: 'var(--shell-border)' }}>
-        {(!collapsed || isMobile) && (
-          <div className="min-w-0">
-            <p className="truncate text-sm font-bold tracking-tight text-white">Edge Signal Console</p>
-            <p className="truncate text-xs" style={{ color: 'var(--shell-fg-muted)' }}>Location Node 01</p>
-          </div>
-        )}
-        {isMobile ? (
-          <button
-            type="button"
-            onClick={onCloseMobile}
-            aria-label="Close navigation menu"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-white transition"
-            style={{ backgroundColor: 'transparent' }}
-          >
-            <X size={18} aria-hidden="true" />
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={onToggleCollapse}
-            aria-expanded={!collapsed}
-            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            className="mx-auto flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-white transition hover:bg-white/10"
-          >
-            {collapsed ? <ChevronRight size={18} aria-hidden="true" /> : <ChevronLeft size={18} aria-hidden="true" />}
-          </button>
-        )}
-      </div>
-
-      <nav aria-label="Primary navigation" className="flex-1 space-y-5 overflow-y-auto p-3">
-        {NAV_GROUPS.map((group) => (
-          <div key={group.label}>
-            {(!collapsed || isMobile) && (
-              <p
-                className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider"
-                style={{ color: 'var(--shell-fg-muted)' }}
-              >
-                {group.label}
-              </p>
-            )}
-            <ul className="space-y-1">
-              {group.items.map((item) => {
-                const Icon = item.icon
-                const active = page === item.id
-                return (
-                  <li key={item.id}>
-                    <button
-                      type="button"
-                      onClick={() => onSelect(item.id)}
-                      aria-current={active ? 'page' : undefined}
-                      aria-label={collapsed && !isMobile ? item.label : undefined}
-                      title={collapsed && !isMobile ? item.label : undefined}
-                      className={`flex min-h-[44px] w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-semibold transition sm:min-h-[40px] ${
-                        collapsed && !isMobile ? 'justify-center px-0' : ''
-                      } ${active ? '' : 'hover:bg-white/10'}`}
-                      style={
-                        active
-                          ? { backgroundColor: 'var(--shell-nav-active-bg)', color: 'var(--shell-nav-active-fg)' }
-                          : { color: 'var(--shell-fg-muted)' }
-                      }
-                    >
-                      <Icon size={18} aria-hidden="true" className="shrink-0" />
-                      {(!collapsed || isMobile) && <span className="truncate">{item.label}</span>}
-                    </button>
-                  </li>
-                )
-              })}
-            </ul>
-          </div>
-        ))}
-      </nav>
-
-      {(!collapsed || isMobile) && (
-        <div className="border-t p-4 text-xs" style={{ borderColor: 'var(--shell-border)', color: 'var(--shell-fg-muted)' }}>
-          <p className="font-semibold text-white">Raspberry Pi + ESP32-S3</p>
-          <p className="mt-0.5">Adaptive intersection controller</p>
-        </div>
-      )}
-    </div>
-  )
-}
-
-/* ───────────── root app ───────────── */
+/* ───────────── root app with top navbar ───────────── */
 
 export default function App() {
   const {
@@ -1100,8 +927,8 @@ export default function App() {
   const [layout, setLayout] = useState('intersection')
   const [clock, setClock] = useState(now)
   const [theme, setTheme] = useState(readInitialTheme)
-  const [collapsed, setCollapsed] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [scrolled, setScrolled] = useState(false)
   const configDirtyRef = useRef(false)
   const menuBtnRef = useRef(null)
 
@@ -1120,6 +947,12 @@ export default function App() {
   }, [theme])
 
   useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 8)
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
+
+  useEffect(() => {
     if (!mobileOpen) return
     const onKey = (e) => {
       if (e.key === 'Escape') {
@@ -1132,6 +965,7 @@ export default function App() {
   }, [mobileOpen])
 
   const state = deriveState(status, config, clock)
+  const meta = PAGE_META[page] || PAGE_META.dashboard
 
   const navigate = (nextPage) => {
     if (nextPage === page) {
@@ -1161,85 +995,54 @@ export default function App() {
   }
 
   return (
-    <div className="flex min-h-dvh">
-      {/* Desktop frosted sidebar (glass element #1) */}
-      <aside
-        className={`shell-glass sticky top-0 hidden h-dvh shrink-0 border-r transition-[width] duration-200 lg:block ${
-          collapsed ? 'w-16' : 'w-64'
-        }`}
-        style={{ borderColor: 'var(--shell-border)' }}
+    <div className="flex min-h-dvh flex-col">
+      {/* Single sticky top navbar (glass element #1; border appears on scroll) */}
+      <header
+        className="ember-topbar sticky top-0 z-30 transition-colors"
+        style={{ borderBottom: scrolled || mobileOpen ? '1px solid var(--border)' : '1px solid transparent' }}
       >
-        <SidebarContent
-          page={page}
-          collapsed={collapsed}
-          onSelect={navigate}
-          onToggleCollapse={() => setCollapsed((c) => !c)}
-          isMobile={false}
-        />
-      </aside>
-
-      {/* Mobile navigation sheet */}
-      {mobileOpen && (
-        <div
-          className="fixed inset-0 z-50 flex lg:hidden"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Navigation menu"
-        >
-          <div
-            className="fixed inset-0 bg-black/50"
-            onClick={() => {
-              setMobileOpen(false)
-              menuBtnRef.current?.focus()
-            }}
-          />
-          <aside
-            className="shell-glass relative z-10 h-full w-64 max-w-[82vw] border-r"
-            style={{ borderColor: 'var(--shell-border)' }}
-          >
-            <SidebarContent
-              page={page}
-              collapsed={false}
-              onSelect={navigate}
-              onCloseMobile={() => {
-                setMobileOpen(false)
-                menuBtnRef.current?.focus()
-              }}
-              isMobile
-            />
-          </aside>
-        </div>
-      )}
-
-      {/* Main column */}
-      <div className="flex min-w-0 flex-1 flex-col">
-        {/* Frosted top header (glass element #2) */}
-        <header
-          className="shell-glass sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b px-4 md:px-6"
-          style={{ borderColor: 'var(--shell-border)' }}
-        >
-          <div className="flex min-w-0 items-center gap-3">
+        <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between gap-4 px-6">
+          <div className="flex min-w-0 items-center gap-8">
             <button
-              ref={menuBtnRef}
               type="button"
-              onClick={() => setMobileOpen(true)}
-              aria-label="Open navigation menu"
-              aria-expanded={mobileOpen}
-              className="flex min-h-[44px] items-center gap-2 rounded-md px-2.5 text-sm font-semibold text-white hover:bg-white/10 lg:hidden"
+              onClick={() => navigate('dashboard')}
+              className="shrink-0 text-left text-base font-medium tracking-tight"
+              style={{ fontFamily: 'var(--font-suisse)', color: 'var(--fg)' }}
             >
-              <Menu size={18} aria-hidden="true" />
-              <span>Menu</span>
+              Ember Console
             </button>
-            <h1 className="truncate text-lg font-bold tracking-tight text-white md:text-xl">
-              {PAGE_TITLES[page] || 'Location Node 01'}
-            </h1>
+
+            <nav aria-label="Primary navigation" className="hidden items-center gap-1 md:flex">
+              {NAV_ITEMS.map((item) => {
+                const active = page === item.id
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => navigate(item.id)}
+                    aria-current={active ? 'page' : undefined}
+                    className="relative flex h-16 items-center px-3 text-sm font-semibold transition"
+                    style={{ color: active ? 'var(--primary-text)' : 'var(--fg-secondary)' }}
+                  >
+                    <span>{item.label}</span>
+                    {active && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute bottom-0 left-3 right-3 h-[2px]"
+                        style={{ backgroundColor: 'var(--primary)' }}
+                      />
+                    )}
+                  </button>
+                )
+              })}
+            </nav>
           </div>
 
           <div className="flex shrink-0 items-center gap-3">
             <div className="hidden sm:block">
-              <ModeBadge state={state} />
+              <ModeChip state={state} />
             </div>
-            <span className="hidden font-mono text-sm tabular-nums text-white md:inline" aria-label="Local node clock">
+            <span className="hidden font-mono text-sm tabular-nums lg:inline" style={{ color: 'var(--fg-secondary)' }} aria-label="Local node clock">
               {state.clock}
             </span>
             <button
@@ -1247,53 +1050,104 @@ export default function App() {
               onClick={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
               aria-label={theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
               aria-pressed={theme === 'dark'}
-              className="flex h-11 w-11 items-center justify-center rounded-md text-white transition hover:bg-white/10 sm:h-9 sm:w-9"
+              className="ember-btn-ghost flex h-11 w-11 items-center justify-center sm:h-9 sm:w-9"
+              style={{ color: 'var(--fg)' }}
             >
               {theme === 'light' ? <Moon size={18} aria-hidden="true" /> : <Sun size={18} aria-hidden="true" />}
             </button>
+            <button
+              ref={menuBtnRef}
+              type="button"
+              onClick={() => setMobileOpen((o) => !o)}
+              aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
+              aria-expanded={mobileOpen}
+              className="ember-btn-ghost flex min-h-[44px] items-center gap-1.5 px-2.5 text-sm md:hidden"
+              style={{ color: 'var(--fg)' }}
+            >
+              {mobileOpen ? <X size={18} aria-hidden="true" /> : <Menu size={18} aria-hidden="true" />}
+              <span>Menu</span>
+            </button>
           </div>
-        </header>
+        </div>
 
-        {/* Scrollable workspace */}
-        <main className="mx-auto w-full max-w-[1400px] flex-1 p-4 md:p-8">
-          <div className="mb-4 flex items-center justify-between gap-2 sm:hidden">
-            <ModeBadge state={state} />
-            <span className="font-mono text-sm tabular-nums" style={{ color: 'var(--fg-muted)' }}>
-              {state.clock}
-            </span>
-          </div>
+        {/* Mobile dropdown navigation */}
+        {mobileOpen && (
+          <nav
+            aria-label="Mobile navigation"
+            className="border-t px-6 py-3 md:hidden"
+            style={{ backgroundColor: 'var(--bg)', borderColor: 'var(--border)' }}
+          >
+            <ul className="space-y-1">
+              {NAV_ITEMS.map((item) => {
+                const active = page === item.id
+                return (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      onClick={() => navigate(item.id)}
+                      aria-current={active ? 'page' : undefined}
+                      className="flex min-h-[44px] w-full items-center justify-between rounded-lg px-3 text-left text-sm font-semibold"
+                      style={
+                        active
+                          ? { backgroundColor: 'var(--primary-soft)', color: 'var(--primary-soft-fg)' }
+                          : { color: 'var(--fg-secondary)' }
+                      }
+                    >
+                      <span>{item.label}</span>
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+            <div className="mt-3 flex items-center justify-between border-t pt-3 sm:hidden" style={{ borderColor: 'var(--border)' }}>
+              <ModeChip state={state} />
+              <span className="font-mono text-xs tabular-nums" style={{ color: 'var(--fg-secondary)' }}>{state.clock}</span>
+            </div>
+          </nav>
+        )}
+      </header>
 
-          {page === 'dashboard' && (
-            <DashboardView
-              state={state}
-              dispatch={dispatch}
-              openMonitor={() => navigate('monitor')}
-              layout={layout}
-              setLayout={setLayout}
-              onResync={resync}
-            />
-          )}
+      <main className="mx-auto w-full max-w-[1200px] flex-1 px-6 pb-16 pt-6 md:pt-10">
+        <div className="mb-10 md:mb-12">
+          <p className="type-eyebrow mb-3">{meta.eyebrow}</p>
+          <h1 className="type-h1" style={{ color: 'var(--fg)' }}>
+            {meta.title}
+          </h1>
+          <p className="type-p1 mt-3" style={{ color: 'var(--fg-secondary)' }}>
+            {meta.subtitle}
+          </p>
+        </div>
 
-          {page === 'monitor' && (
-            <MonitoringView
-              state={state}
-              feeds={feeds}
-              connected={wsConnected}
-              wsUrl={wsUrl}
-            />
-          )}
+        {page === 'dashboard' && (
+          <OverviewView
+            state={state}
+            dispatch={dispatch}
+            openMonitor={() => navigate('monitor')}
+            layout={layout}
+            setLayout={setLayout}
+            onResync={resync}
+          />
+        )}
 
-          {page === 'config' && (
-            <ConfigEditor
-              remoteConfig={config}
-              wsConnected={wsConnected}
-              onReloadConfig={refreshConfig}
-              onSaveConfig={saveConfig}
-              onDirtyChange={(dirty) => { configDirtyRef.current = dirty }}
-            />
-          )}
-        </main>
-      </div>
+        {page === 'monitor' && (
+          <MonitoringView
+            state={state}
+            feeds={feeds}
+            connected={wsConnected}
+            wsUrl={wsUrl}
+          />
+        )}
+
+        {page === 'config' && (
+          <ConfigEditor
+            remoteConfig={config}
+            wsConnected={wsConnected}
+            onReloadConfig={refreshConfig}
+            onSaveConfig={saveConfig}
+            onDirtyChange={(dirty) => { configDirtyRef.current = dirty }}
+          />
+        )}
+      </main>
     </div>
   )
 }

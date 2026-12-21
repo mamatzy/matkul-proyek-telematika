@@ -49,7 +49,7 @@ const DEFAULT_LANES = [
 
 const DIRS = ['N', 'E', 'S', 'W']
 const CAM_POS = { N: 0, E: 1, S: 2, W: 3 }
-const THEME_KEY = 'ember-studio-theme'
+const THEME_KEY = 'sall-theme'
 const NAV_IDS = ['dashboard', 'monitor', 'config']
 
 const now = () => new Date().toLocaleTimeString('en-GB')
@@ -384,7 +384,7 @@ function PhaseSection({ state, onResync, t }) {
           <p className="text-sm" style={{ color: 'var(--fg-secondary)' }}>
             {t.phase.faultDesc}
           </p>
-          <button type="button" onClick={onResync} className="ember-btn-secondary min-h-[40px] px-4 text-sm">
+          <button type="button" onClick={onResync} className="sall-btn-secondary min-h-[40px] px-4 text-sm">
             {t.phase.resyncBtn}
           </button>
         </div>
@@ -451,7 +451,7 @@ function SafetyOverrideSection({ emergency, connected, onToggle, t }) {
   }
 
   return (
-    <div className="ember-band pt-6">
+    <div className="sall-band pt-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h3 className="type-h4" style={{ color: 'var(--fg)' }}>{t.safety.title}</h3>
@@ -497,7 +497,7 @@ function HealthSection({ state, t }) {
   const showRam = typeof ram === 'number'
 
   return (
-    <div className="ember-band space-y-5 pt-6">
+    <div className="sall-band space-y-5 pt-6">
       <h3 className="type-h4" style={{ color: 'var(--fg)' }}>{t.health.title}</h3>
       <p className="type-p3" style={{ color: 'var(--fg-secondary)' }}>
         {t.health.desc}
@@ -582,7 +582,7 @@ function ManualSection({ state, dispatch, t }) {
   const editable = manual && !emergency && connected
 
   return (
-    <section className="ember-band pt-8 md:pt-10">
+    <section className="sall-band pt-8 md:pt-10">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div className="max-w-xl">
           <h2 className="type-h2" style={{ color: 'var(--fg)' }}>
@@ -604,7 +604,7 @@ function ManualSection({ state, dispatch, t }) {
             type="button"
             onClick={() => dispatch({ type: 'test-lamps' })}
             disabled={!editable}
-            className="ember-btn-secondary inline-flex min-h-[40px] items-center gap-1.5 px-3 text-sm disabled:opacity-45"
+            className="sall-btn-secondary inline-flex min-h-[40px] items-center gap-1.5 px-3 text-sm disabled:opacity-45"
           >
             <Play size={14} aria-hidden="true" />
             {t.manual.testLamps}
@@ -613,7 +613,7 @@ function ManualSection({ state, dispatch, t }) {
             type="button"
             onClick={() => dispatch({ type: 'manual-all', color: 'OFF' })}
             disabled={!editable}
-            className="ember-btn-secondary min-h-[40px] px-3 text-sm disabled:opacity-45"
+            className="sall-btn-secondary min-h-[40px] px-3 text-sm disabled:opacity-45"
           >
             {t.manual.allOff}
           </button>
@@ -621,7 +621,7 @@ function ManualSection({ state, dispatch, t }) {
             type="button"
             onClick={() => dispatch({ type: 'manual-all', color: 'RED' })}
             disabled={!editable}
-            className="ember-btn-secondary min-h-[40px] px-3 text-sm disabled:opacity-45"
+            className="sall-btn-secondary min-h-[40px] px-3 text-sm disabled:opacity-45"
           >
             {t.manual.allRed}
           </button>
@@ -631,7 +631,7 @@ function ManualSection({ state, dispatch, t }) {
             aria-checked={manual}
             disabled={emergency || !connected}
             onClick={() => dispatch({ type: 'manual-toggle' })}
-            className={`${manual ? 'ember-btn-secondary' : 'ember-btn-primary'} min-h-[40px] px-4 text-sm disabled:opacity-45`}
+            className={`${manual ? 'sall-btn-secondary' : 'sall-btn-primary'} min-h-[40px] px-4 text-sm disabled:opacity-45`}
             style={manual ? { borderColor: 'var(--primary)', color: 'var(--primary-text)', backgroundColor: 'var(--primary-soft)' } : undefined}
           >
             {manual ? t.manual.exitManual : t.manual.enableManual}
@@ -644,7 +644,7 @@ function ManualSection({ state, dispatch, t }) {
           const streams = Array.isArray(arm.streams) ? arm.streams : []
           const title = streams.length === 1 ? t.manual.streamOne(streams[0]) : t.manual.streamMany(streams)
           return (
-            <div key={i} className="ember-surface-flat p-5">
+            <div key={i} className="sall-surface-flat p-5">
               <h3 className="text-sm font-semibold" style={{ color: 'var(--fg)' }}>{title}</h3>
               <div className="mt-4 flex justify-around gap-3">
                 {streams.map((sid) => (
@@ -724,7 +724,7 @@ function LogsSection({ logs, t }) {
         {t.logs.desc}
       </p>
       {logs.length === 0 ? (
-        <p className="ember-surface-flat px-4 py-6 text-center text-sm" style={{ color: 'var(--fg-secondary)' }}>
+        <p className="sall-surface-flat px-4 py-6 text-center text-sm" style={{ color: 'var(--fg-secondary)' }}>
           {t.logs.empty}
         </p>
       ) : (
@@ -777,7 +777,7 @@ function OverviewView({ state, dispatch, openMonitor, layout, setLayout, onResyn
             <button
               type="button"
               onClick={openMonitor}
-              className="ember-btn-ghost min-h-[36px] px-2 text-sm"
+              className="sall-btn-ghost min-h-[36px] px-2 text-sm"
               style={{ color: 'var(--primary-text)' }}
             >
               {t.diagram.viewCameras}
@@ -788,7 +788,7 @@ function OverviewView({ state, dispatch, openMonitor, layout, setLayout, onResyn
             type="button"
             onClick={openMonitor}
             aria-label={t.diagram.openCamerasAria}
-            className="ember-surface-flat flex w-full items-center justify-center p-6 transition hover:opacity-95"
+            className="sall-surface-flat flex w-full items-center justify-center p-6 transition hover:opacity-95"
           >
             {layout === 'intersection' ? <IntersectionDiagram state={state} t={t} /> : <ConstructionDiagram state={state} t={t} />}
           </button>
@@ -811,7 +811,7 @@ function OverviewView({ state, dispatch, openMonitor, layout, setLayout, onResyn
 
       <ManualSection state={state} dispatch={dispatch} t={t} />
 
-      <section className="ember-band grid grid-cols-1 gap-10 pt-8 md:pt-10 lg:grid-cols-12 lg:gap-12">
+      <section className="sall-band grid grid-cols-1 gap-10 pt-8 md:pt-10 lg:grid-cols-12 lg:gap-12">
         <div className="lg:col-span-7">
           <StreamTableSection rows={state.streamRows} connected={state.connected} t={t} />
         </div>
@@ -1000,7 +1000,7 @@ export default function App() {
   return (
     <div className="flex min-h-dvh flex-col">
       <header
-        className="ember-topbar sticky top-0 z-30 transition-colors"
+        className="sall-topbar sticky top-0 z-30 transition-colors"
         style={{ borderBottom: scrolled || mobileOpen ? '1px solid var(--border)' : '1px solid transparent' }}
       >
         <div className="mx-auto flex h-16 max-w-[1600px] items-center justify-between gap-4 px-4 sm:px-5 lg:px-6">
@@ -1051,7 +1051,7 @@ export default function App() {
               type="button"
               onClick={() => setLang((l) => (l === 'en' ? 'id' : 'en'))}
               aria-label={t.langToggleLabel}
-              className="ember-btn-ghost flex h-11 min-w-[44px] items-center justify-center px-2 font-mono text-xs font-semibold sm:h-9 sm:min-w-[40px]"
+              className="sall-btn-ghost flex h-11 min-w-[44px] items-center justify-center px-2 font-mono text-xs font-semibold sm:h-9 sm:min-w-[40px]"
               style={{ color: 'var(--fg)' }}
             >
               {t.langCode}
@@ -1061,7 +1061,7 @@ export default function App() {
               onClick={() => setTheme((cur) => (cur === 'light' ? 'dark' : 'light'))}
               aria-label={theme === 'light' ? t.themeToDark : t.themeToLight}
               aria-pressed={theme === 'dark'}
-              className="ember-btn-ghost flex h-11 w-11 items-center justify-center sm:h-9 sm:w-9"
+              className="sall-btn-ghost flex h-11 w-11 items-center justify-center sm:h-9 sm:w-9"
               style={{ color: 'var(--fg)' }}
             >
               {theme === 'light' ? <Moon size={18} aria-hidden="true" /> : <Sun size={18} aria-hidden="true" />}
@@ -1072,7 +1072,7 @@ export default function App() {
               onClick={() => setMobileOpen((o) => !o)}
               aria-label={mobileOpen ? t.menuClose : t.menuOpen}
               aria-expanded={mobileOpen}
-              className="ember-btn-ghost flex min-h-[44px] items-center gap-1.5 px-2.5 text-sm md:hidden"
+              className="sall-btn-ghost flex min-h-[44px] items-center gap-1.5 px-2.5 text-sm md:hidden"
               style={{ color: 'var(--fg)' }}
             >
               {mobileOpen ? <X size={18} aria-hidden="true" /> : <Menu size={18} aria-hidden="true" />}

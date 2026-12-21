@@ -42,7 +42,7 @@ function NumberField({ label, value, onChange, min, max, step = 1, suffix }) {
         max={max}
         step={step}
         onChange={(e) => onChange(e.target.value === '' ? '' : Number(e.target.value))}
-        className="ember-input min-h-[44px] px-3 py-2 font-mono text-sm sm:min-h-[40px]"
+        className="sall-input min-h-[44px] px-3 py-2 font-mono text-sm sm:min-h-[40px]"
       />
     </label>
   )
@@ -56,7 +56,7 @@ function TextField({ label, value, onChange }) {
         type="text"
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="ember-input min-h-[44px] px-3 py-2 font-mono text-sm sm:min-h-[40px]"
+        className="sall-input min-h-[44px] px-3 py-2 font-mono text-sm sm:min-h-[40px]"
       />
     </label>
   )
@@ -345,7 +345,7 @@ function StepLayout({ draft, setDraft, onStructural, t }) {
                       type="button"
                       aria-label={t.decLanes(port)}
                       onClick={() => setLanesCount(port, (draft.streams[port]?.lane_count || 1) - 1)}
-                      className="ember-btn-secondary flex h-10 w-10 items-center justify-center sm:h-8 sm:w-8"
+                      className="sall-btn-secondary flex h-10 w-10 items-center justify-center sm:h-8 sm:w-8"
                     >
                       -
                     </button>
@@ -356,7 +356,7 @@ function StepLayout({ draft, setDraft, onStructural, t }) {
                       type="button"
                       aria-label={t.incLanes(port)}
                       onClick={() => setLanesCount(port, (draft.streams[port]?.lane_count || 1) + 1)}
-                      className="ember-btn-secondary flex h-10 w-10 items-center justify-center sm:h-8 sm:w-8"
+                      className="sall-btn-secondary flex h-10 w-10 items-center justify-center sm:h-8 sm:w-8"
                     >
                       +
                     </button>
@@ -365,7 +365,7 @@ function StepLayout({ draft, setDraft, onStructural, t }) {
                     <button
                       type="button"
                       onClick={() => toggleRotatePort(port)}
-                      className="ember-btn-secondary min-h-[40px] px-3 text-xs sm:min-h-[32px]"
+                      className="sall-btn-secondary min-h-[40px] px-3 text-xs sm:min-h-[32px]"
                       style={
                         unfolded
                           ? { borderColor: 'var(--sig-yellow-border)', backgroundColor: 'var(--sig-yellow-bg)', color: 'var(--sig-yellow-fg)' }
@@ -636,7 +636,7 @@ function StepFallbackSequence({ draft, setDraft, onEdited, t }) {
                   min={1}
                   value={ph.duration_s}
                   onChange={(e) => updatePhase(idx, { duration_s: Number(e.target.value) })}
-                  className="ember-input min-h-[40px] w-20 px-2 py-1 font-mono text-sm sm:min-h-[34px]"
+                  className="sall-input min-h-[40px] w-20 px-2 py-1 font-mono text-sm sm:min-h-[34px]"
                 />
                 <span>s</span>
               </label>
@@ -647,7 +647,7 @@ function StepFallbackSequence({ draft, setDraft, onEdited, t }) {
                   onClick={() => movePhase(idx, -1)}
                   disabled={idx === 0}
                   aria-label={t.moveUp(idx + 1)}
-                  className="ember-btn-secondary flex h-10 w-10 items-center justify-center disabled:opacity-40 sm:h-8 sm:w-8"
+                  className="sall-btn-secondary flex h-10 w-10 items-center justify-center disabled:opacity-40 sm:h-8 sm:w-8"
                 >
                   <ArrowUp size={14} aria-hidden="true" />
                 </button>
@@ -656,7 +656,7 @@ function StepFallbackSequence({ draft, setDraft, onEdited, t }) {
                   onClick={() => movePhase(idx, 1)}
                   disabled={idx === phases.length - 1}
                   aria-label={t.moveDown(idx + 1)}
-                  className="ember-btn-secondary flex h-10 w-10 items-center justify-center disabled:opacity-40 sm:h-8 sm:w-8"
+                  className="sall-btn-secondary flex h-10 w-10 items-center justify-center disabled:opacity-40 sm:h-8 sm:w-8"
                 >
                   <ArrowDown size={14} aria-hidden="true" />
                 </button>
@@ -763,7 +763,7 @@ function MapDistanceModal({ open, onClose, onApply, t }) {
   if (!open) return null
   return (
     <div
-      className="ember-modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4"
+      className="sall-modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="map-modal-title"
@@ -780,7 +780,7 @@ function MapDistanceModal({ open, onClose, onApply, t }) {
             type="button"
             onClick={handleClose}
             aria-label={t.mapCloseAria}
-            className="ember-btn-ghost flex h-10 w-10 items-center justify-center sm:h-9 sm:w-9"
+            className="sall-btn-ghost flex h-10 w-10 items-center justify-center sm:h-9 sm:w-9"
           >
             <X size={18} aria-hidden="true" />
           </button>
@@ -808,7 +808,7 @@ function MapDistanceModal({ open, onClose, onApply, t }) {
             </strong>
           </div>
           <div className="flex gap-2">
-            <button type="button" onClick={() => setPts([])} className="ember-btn-secondary min-h-[40px] px-3.5 text-sm">
+            <button type="button" onClick={() => setPts([])} className="sall-btn-secondary min-h-[40px] px-3.5 text-sm">
               {t.mapReset}
             </button>
             <button
@@ -818,7 +818,7 @@ function MapDistanceModal({ open, onClose, onApply, t }) {
                 handleClose()
               }}
               disabled={dist == null}
-              className="ember-btn-primary min-h-[40px] px-4 text-sm disabled:opacity-45"
+              className="sall-btn-primary min-h-[40px] px-4 text-sm disabled:opacity-45"
             >
               {t.mapApply}
             </button>
@@ -855,12 +855,12 @@ function StepPhysicalDefaults({ draft, setDraft, t }) {
                 min={0.1}
                 step={0.1}
                 onChange={(e) => set('conflict_zone_meter')(Number(e.target.value))}
-                className="ember-input min-h-[44px] flex-1 px-3 py-2 font-mono text-sm sm:min-h-[40px]"
+                className="sall-input min-h-[44px] flex-1 px-3 py-2 font-mono text-sm sm:min-h-[40px]"
               />
               <button
                 type="button"
                 onClick={() => setOpenMap(true)}
-                className="ember-btn-secondary inline-flex min-h-[44px] items-center gap-1.5 px-3 text-sm sm:min-h-[40px]"
+                className="sall-btn-secondary inline-flex min-h-[44px] items-center gap-1.5 px-3 text-sm sm:min-h-[40px]"
                 style={{ backgroundColor: 'var(--surface)' }}
               >
                 <MapPin size={15} aria-hidden="true" />
@@ -1089,15 +1089,15 @@ export default function ConfigEditor({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <button type="button" onClick={load} className="ember-btn-secondary inline-flex min-h-[40px] items-center gap-2 px-3 text-sm">
+            <button type="button" onClick={load} className="sall-btn-secondary inline-flex min-h-[40px] items-center gap-2 px-3 text-sm">
               <RefreshCw size={15} aria-hidden="true" />
               {t.reload}
             </button>
-            <button type="button" onClick={doDownload} disabled={!draft} className="ember-btn-secondary inline-flex min-h-[40px] items-center gap-2 px-3 text-sm disabled:opacity-45">
+            <button type="button" onClick={doDownload} disabled={!draft} className="sall-btn-secondary inline-flex min-h-[40px] items-center gap-2 px-3 text-sm disabled:opacity-45">
               <Download size={15} aria-hidden="true" />
               {t.download}
             </button>
-            <button type="button" onClick={doSave} disabled={!canSave} className="ember-btn-primary inline-flex min-h-[40px] items-center gap-2 px-4 text-sm disabled:opacity-45">
+            <button type="button" onClick={doSave} disabled={!canSave} className="sall-btn-primary inline-flex min-h-[40px] items-center gap-2 px-4 text-sm disabled:opacity-45">
               {saving ? <Loader2 size={15} aria-hidden="true" className="animate-spin" /> : <UploadCloud size={15} aria-hidden="true" />}
               {t.sync}
             </button>
@@ -1149,7 +1149,7 @@ export default function ConfigEditor({
                 type="button"
                 onClick={() => setStep((s) => Math.max(0, s - 1))}
                 disabled={step === 0}
-                className="ember-btn-secondary min-h-[40px] px-4 text-sm disabled:opacity-40"
+                className="sall-btn-secondary min-h-[40px] px-4 text-sm disabled:opacity-40"
               >
                 {t.prevStep}
               </button>
@@ -1160,7 +1160,7 @@ export default function ConfigEditor({
                 type="button"
                 onClick={() => setStep((s) => Math.min(3, s + 1))}
                 disabled={step === 3}
-                className="ember-btn-secondary min-h-[40px] px-4 text-sm disabled:opacity-40"
+                className="sall-btn-secondary min-h-[40px] px-4 text-sm disabled:opacity-40"
               >
                 {t.nextStep}
               </button>
@@ -1171,7 +1171,7 @@ export default function ConfigEditor({
 
       {confirmReset && (
         <div
-          className="ember-modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4"
+          className="sall-modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="reset-dialog-title"
@@ -1191,10 +1191,10 @@ export default function ConfigEditor({
               {t.resetModalDescPost}
             </p>
             <div className="mt-5 flex justify-end gap-2">
-              <button type="button" onClick={() => setConfirmReset(null)} className="ember-btn-secondary min-h-[40px] px-4 text-sm">
+              <button type="button" onClick={() => setConfirmReset(null)} className="sall-btn-secondary min-h-[40px] px-4 text-sm">
                 {t.cancel}
               </button>
-              <button type="button" onClick={confirmApplyReset} className="ember-btn-primary min-h-[40px] px-4 text-sm">
+              <button type="button" onClick={confirmApplyReset} className="sall-btn-primary min-h-[40px] px-4 text-sm">
                 {t.resetApply}
               </button>
             </div>

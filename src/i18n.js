@@ -1,4 +1,4 @@
-export const LANG_KEY = 'ember-studio-lang'
+export const LANG_KEY = 'sall-lang'
 
 export function readInitialLang() {
   try {
@@ -12,8 +12,8 @@ export function readInitialLang() {
 
 export const COPY = {
   en: {
-    docTitle: 'Location Node 01 - Ember Signal Console',
-    brand: 'Ember Console',
+    docTitle: 'Location Node 01 - SALL Signal Console',
+    brand: 'SALL Console',
     navLabel: 'Primary navigation',
     mobileNavLabel: 'Mobile navigation',
     menuOpen: 'Open navigation menu',
@@ -243,8 +243,8 @@ export const COPY = {
   },
 
   id: {
-    docTitle: 'Location Node 01 - Konsol Sinyal Ember',
-    brand: 'Ember Console',
+    docTitle: 'Location Node 01 - Konsol Sinyal SALL',
+    brand: 'SALL Console',
     navLabel: 'Navigasi utama',
     mobileNavLabel: 'Navigasi seluler',
     menuOpen: 'Buka menu navigasi',

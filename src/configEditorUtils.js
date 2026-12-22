@@ -1,4 +1,4 @@
-const PORT_LABELS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']
+const PORT_LABELS = ['N', 'NW', 'W', 'SW', 'S', 'SE', 'E', 'NE']
 
 export const DEFAULTS = {
   min_green: 10,
@@ -27,7 +27,7 @@ function clampNum(v, min, max, d) {
 }
 
 export function pairEven(odd) {
-  return (odd + 1) % 8
+  return (odd + 7) % 8
 }
 
 export function evenOfOdd(o) {
@@ -36,7 +36,7 @@ export function evenOfOdd(o) {
 
 export function isOddEvenPair(a, b) {
   const set = new Set([a, b])
-  return set.has(1) && set.has(2) || set.has(3) && set.has(4) || set.has(5) && set.has(6) || set.has(7) && set.has(0)
+  return set.has(0) && set.has(1) || set.has(2) && set.has(3) || set.has(4) && set.has(5) || set.has(6) && set.has(7)
 }
 
 export function defaultRotatedPorts() {
@@ -133,7 +133,7 @@ export function buildUnifiedLanes(draft, meta) {
   })
 
   const lanes = []
-  const armOrder = [[7, 0], [1, 2], [3, 4], [5, 6]]
+  const armOrder = [[0, 1], [2, 3], [4, 5], [6, 7]]
 
   for (const [a, b] of armOrder) {
     const aEnabled = enabledSet.has(a)
@@ -144,17 +144,15 @@ export function buildUnifiedLanes(draft, meta) {
       const aIsOdd = a % 2 === 1
       const bIsOdd = b % 2 === 1
       const odd = aIsOdd ? a : bIsOdd ? b : null
-      const even = aIsOdd ? b : aIsOdd ? a : null
+      const even = aIsOdd ? b : bIsOdd ? a : null
 
       if (odd !== null && rotatedPorts[String(odd)]) {
         // Paired arm (both enabled and unfolded)
-        lanes.push({ streams: [odd, even], lane_count: Math.max(laneCount[odd], laneCount[even]) })
+        lanes.push({ streams: [even, odd], lane_count: Math.max(laneCount[even], laneCount[odd]) })
       } else {
         // Either not paired or not unfolded - emit separate entries
         if (aEnabled) lanes.push({ streams: [a], lane_count: laneCount[a] })
-        if (bEnabled && !(aEnabled && bEnabled && odd !== null && rotatedPorts[String(odd)])) {
-          lanes.push({ streams: [b], lane_count: laneCount[b] })
-        }
+        if (bEnabled) lanes.push({ streams: [b], lane_count: laneCount[b] })
       }
     } else if (aEnabled) {
       lanes.push({ streams: [a], lane_count: laneCount[a] })
@@ -253,7 +251,7 @@ export function normalizeConfig(raw) {
       const evenActive = enabledPorts.includes(even)
       const hasPairedEntry = laneEntries.some((entry) => {
         const s = Array.isArray(entry.streams) ? entry.streams : []
-        return s.length === 2 && s[0] === odd && s[1] === even
+        return s.length === 2 && ((s[0] === even && s[1] === odd) || (s[0] === odd && s[1] === even))
       })
 
       if (oddActive && evenActive && hasPairedEntry) {
@@ -268,6 +266,7 @@ export function normalizeConfig(raw) {
       }
     }
   }
+  meta.rotatedPorts = rotatedPorts
 
   // Build meta.conflict_matrix - start from raw, then zero paired arms
   let matrix8 = identity8()
@@ -286,7 +285,7 @@ export function normalizeConfig(raw) {
     const evenEnabled = enabledPorts.includes(even)
     const hasPairedEntry = laneEntries.some((entry) => {
       const s = Array.isArray(entry.streams) ? entry.streams : []
-      return s.length === 2 && s[0] === odd && s[1] === even
+      return s.length === 2 && ((s[0] === even && s[1] === odd) || (s[0] === odd && s[1] === even))
     })
     if (oddEnabled && evenEnabled && !hasPairedEntry) {
       // unfolded - keep conflict
@@ -353,7 +352,7 @@ export function serializeConfig(draft, originalRaw) {
     const even = pairEven(odd)
     const oddEnabled = enabledPorts.includes(odd)
     const evenEnabled = enabledPorts.includes(even)
-    const hasPairedEntry = lanes.some((l) => Array.isArray(l.streams) && l.streams[0] === odd && l.streams[1] === even)
+    const hasPairedEntry = lanes.some((l) => Array.isArray(l.streams) && l.streams.length === 2 && ((l.streams[0] === even && l.streams[1] === odd) || (l.streams[0] === odd && l.streams[1] === even)))
     if (oddEnabled && evenEnabled && !hasPairedEntry) {
       // unfolded - keep conflict
     } else if (oddEnabled && evenEnabled && hasPairedEntry) {
@@ -397,12 +396,12 @@ export function pivotPortFor(p) {
 
 export function basePortAngleDeg(p) { return p * 45 }
 
-function toRadCW(deg) {
-  return (deg - 90) * Math.PI / 180
+function toRadCCW(deg) {
+  return (-deg - 90) * Math.PI / 180
 }
 
 function pointOnRing(cx, cy, r, deg) {
-  const a = toRadCW(deg)
+  const a = toRadCCW(deg)
   return { x: cx + r * Math.cos(a), y: cy + r * Math.sin(a) }
 }
 
@@ -417,7 +416,7 @@ export function getPortPosition(p, rotatedPorts, cx, cy, r) {
   const pivotPt = pointOnRing(cx, cy, r, basePortAngleDeg(pivot))
   const arm = r * 0.2
   const swing = basePortAngleDeg(pivot) + 15
-  const a = toRadCW(swing)
+  const a = toRadCCW(swing)
   const x = pivotPt.x + arm * Math.cos(a)
   const y = pivotPt.y + arm * Math.sin(a)
   return { x, y, angleDeg: base, rotated: true, pivot, pivotX: pivotPt.x, pivotY: pivotPt.y }
@@ -427,7 +426,7 @@ export function facingRotationDeg(p, rotatedPorts) {
   return (isIntercardinal(p) && !!rotatedPorts?.[String(p)]) ? 45 : 0
 }
 
-export function adjacentPort(p) { return (p + 1) % 8 }
+export function adjacentPort(p) { return (p + 7) % 8 }
 
 export function activeStreamCount(meta) {
   return (meta?.ports || []).filter((p) => p.enabled).length
@@ -489,25 +488,59 @@ export function clearanceSeconds(meters, kmh) {
   return m / mps
 }
 
-export function validateDraft(draft) {
+export function validateDraft(draft, messages = null) {
   const errors = []
   const meta = draft._ui_meta || {}
   const ports = meta.ports || []
   const enabledPorts = ports.filter((p) => p.enabled).map((p) => p.port)
   const n = enabledPorts.length
-  if (n < 2) errors.push('Minimal 2 stream/titik aktif.')
-  if (n > 8) errors.push('Maksimal 8 stream.')
-  if (!Array.isArray(draft.conflict_matrix) || draft.conflict_matrix.length !== 8 || draft.conflict_matrix.some((row) => !Array.isArray(row) || row.length !== 8)) errors.push('conflict_matrix harus 8x8.')
+  if (n < 2) errors.push(messages?.valMinStreams || 'Minimal 2 stream/titik aktif.')
+  if (n > 8) errors.push(messages?.valMaxStreams || 'Maksimal 8 stream.')
+  if (!Array.isArray(draft.conflict_matrix) || draft.conflict_matrix.length !== 8 || draft.conflict_matrix.some((row) => !Array.isArray(row) || row.length !== 8)) {
+    errors.push(messages?.valMatrixSize || 'conflict_matrix harus 8x8.')
+  }
   ;(draft.streams || []).forEach((s, i) => {
     if (enabledPorts.includes(i)) {
-      if (!(s && s.lane_count >= 1 && s.lane_count <= 3)) errors.push(`Stream ${i}: lane_count 1..3.`)
+      if (!(s && s.lane_count >= 1 && s.lane_count <= 3)) {
+        errors.push(messages?.valLaneCount ? messages.valLaneCount(i) : `Stream ${i}: lane_count 1..3.`)
+      }
     }
   })
-  if (!(Number(draft.vehicle_speed_kmh) > 0)) errors.push('vehicle_speed_kmh harus > 0.')
-  if (!(Number(draft.conflict_zone_meter) > 0)) errors.push('conflict_zone_meter harus > 0.')
-  ;(draft.fallback_sequence || []).forEach((ph, i) => {
-    if (!(ph.duration_s > 0)) errors.push(`Fase ${i + 1}: durasi harus > 0.`)
-    if (!isSetSafe(draft.conflict_matrix, ph.active_streams || [])) errors.push(`Fase ${i + 1}: kombinasi stream konflik.`)
+  if (!(Number(draft.vehicle_speed_kmh) > 0)) errors.push(messages?.valVehicleSpeed || 'vehicle_speed_kmh harus > 0.')
+  if (!(Number(draft.conflict_zone_meter) > 0)) errors.push(messages?.valConflictZone || 'conflict_zone_meter harus > 0.')
+  const fallback = Array.isArray(draft.fallback_sequence) ? draft.fallback_sequence : []
+  if (fallback.length === 0) {
+    errors.push(messages?.valFallbackRequired || 'Urutan fallback wajib diisi (minimal 1 fase) sebelum menyimpan.')
+  } else {
+    const covered = new Set()
+    fallback.forEach((ph) => {
+      if (Array.isArray(ph?.active_streams)) {
+        ph.active_streams.forEach((sid) => {
+          if (enabledPorts.includes(sid)) covered.add(sid)
+        })
+      }
+    })
+    const missing = enabledPorts.filter((sid) => !covered.has(sid))
+    if (missing.length > 0) {
+      const list = missing.map((sid) => `S${sid}`).join(', ')
+      errors.push(
+        messages?.valFallbackMissingStreams
+          ? messages.valFallbackMissingStreams(list)
+          : `Urutan fallback harus mencakup semua stream aktif. Belum masuk: ${list}.`,
+      )
+    }
+  }
+  fallback.forEach((ph, i) => {
+    const streams = Array.isArray(ph?.active_streams) ? ph.active_streams : []
+    if (streams.length === 0) {
+      errors.push(messages?.valPhaseEmpty ? messages.valPhaseEmpty(i + 1) : `Fase ${i + 1}: minimal 1 stream aktif.`)
+    }
+    if (!(ph?.duration_s > 0)) {
+      errors.push(messages?.valPhaseDuration ? messages.valPhaseDuration(i + 1) : `Fase ${i + 1}: durasi harus > 0.`)
+    }
+    if (!isSetSafe(draft.conflict_matrix, streams)) {
+      errors.push(messages?.valPhaseConflict ? messages.valPhaseConflict(i + 1) : `Fase ${i + 1}: kombinasi stream konflik.`)
+    }
   })
   return errors
 }
@@ -532,12 +565,12 @@ export function pairedPartner(meta, si) {
   const enabled = ports.filter((p) => p.enabled).map((p) => p.port)
 
   if (si % 2 === 1) {
-    const even = (si + 1) % 8
+    const even = pairEven(si)
     return (enabled.includes(si) && enabled.includes(even) && rotatedPorts[String(si)]) ? even : null
   }
 
   if (si % 2 === 0) {
-    const odd = (si + 7) % 8
+    const odd = (si + 1) % 8
     return (enabled.includes(odd) && enabled.includes(si) && rotatedPorts[String(odd)]) ? odd : null
   }
 

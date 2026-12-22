@@ -1,0 +1,219 @@
+{
+  "min_green": 10,
+  "max_extra_green": 40,
+  "y_sec": 3,
+  "conflict_zone_meter": 30,
+  "vehicle_speed_kmh": 36,
+  "saturation_headway_sec": 2.1,
+  "re_evaluate_interval_sec": 10,
+  "lanes": [
+    {
+      "streams": [
+        0
+      ],
+      "lane_count": 1
+    },
+    {
+      "streams": [
+        2
+      ],
+      "lane_count": 1
+    },
+    {
+      "streams": [
+        4
+      ],
+      "lane_count": 1
+    },
+    {
+      "streams": [
+        6
+      ],
+      "lane_count": 1
+    }
+  ],
+  "conflict_matrix": [
+    [
+      0,
+      0,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+    ],
+    [
+      0,
+      0,
+      0,
+      1,
+      1,
+      1,
+      1,
+      1
+    ],
+    [
+      1,
+      0,
+      0,
+      0,
+      1,
+      1,
+      1,
+      1
+    ],
+    [
+      1,
+      1,
+      0,
+      0,
+      0,
+      1,
+      1,
+      1
+    ],
+    [
+      1,
+      1,
+      1,
+      0,
+      0,
+      0,
+      1,
+      1
+    ],
+    [
+      1,
+      1,
+      1,
+      1,
+      0,
+      0,
+      0,
+      1
+    ],
+    [
+      1,
+      1,
+      1,
+      1,
+      1,
+      0,
+      0,
+      0
+    ],
+    [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      0,
+      0
+    ]
+  ],
+  "fallback_sequence": [
+    {
+      "active_streams": [
+        0
+      ],
+      "duration_s": 30
+    },
+    {
+      "active_streams": [
+        2
+      ],
+      "duration_s": 30
+    },
+    {
+      "active_streams": [
+        4
+      ],
+      "duration_s": 30
+    },
+    {
+      "active_streams": [
+        6
+      ],
+      "duration_s": 30
+    }
+  ],
+  "serial_port": "/dev/ttyUSB0",
+  "baud_rate": 115200,
+  "yolo_poll_interval_sec": 2,
+  "_ui_meta": {
+    "version": 2,
+    "ports": [
+      {
+        "port": 0,
+        "enabled": true
+      },
+      {
+        "port": 1,
+        "enabled": false
+      },
+      {
+        "port": 2,
+        "enabled": true
+      },
+      {
+        "port": 3,
+        "enabled": false
+      },
+      {
+        "port": 4,
+        "enabled": true
+      },
+      {
+        "port": 5,
+        "enabled": false
+      },
+      {
+        "port": 6,
+        "enabled": true
+      },
+      {
+        "port": 7,
+        "enabled": false
+      }
+    ],
+    "rotatedPorts": {
+      "1": false,
+      "3": false,
+      "5": false,
+      "7": false
+    },
+    "streamPortMap": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "rightTurn": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "pairedPort": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  }
+}

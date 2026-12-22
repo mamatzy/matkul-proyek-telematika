@@ -1,13 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle, ArrowDown, ArrowUp, CheckCircle2, ChevronDown, ChevronRight,
-  Download, Loader2, MapPin, RefreshCw, Trash2, UploadCloud, X,
+  Download, FolderOpen, Loader2, MapPin, RefreshCw, Trash2, UploadCloud, X,
 } from 'lucide-react'
 import {
   adjacentPort, buildStructuralSignature, clearanceSeconds, computeMaximalSafeSets,
   ensurePairConsistency, isIntercardinal, isSetSafe, normalizeConfig, pairedPartner,
   resetDependents, serializeConfig, syncLanes, syncPairedLaneCounts, validateDraft,
 } from './configEditorUtils.js'
+import { listTemplates, loadTemplate, saveConfigToTemplates } from './configTemplates.js'
 import { COPY } from './i18n.js'
 
 function Banner({ kind = 'info', children }) {
@@ -62,7 +63,7 @@ function TextField({ label, value, onChange }) {
   )
 }
 
-function StepTabs({ steps, current, onSelect, warnings, t }) {
+function StepTabs({ steps, current, onSelect, warnings, required = [], t }) {
   return (
     <div
       role="tablist"
@@ -72,6 +73,7 @@ function StepTabs({ steps, current, onSelect, warnings, t }) {
     >
       {steps.map((title, i) => {
         const active = i === current
+        const hasReq = !!required[i]
         return (
           <button
             key={title}
@@ -88,7 +90,15 @@ function StepTabs({ steps, current, onSelect, warnings, t }) {
           >
             <span className="font-mono text-xs">{i + 1}.</span>
             <span>{title}</span>
-            {warnings[i] ? (
+            {hasReq ? (
+              <span
+                aria-label={t.reqTag}
+                className="rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase"
+                style={{ backgroundColor: 'var(--sig-red-bg)', color: 'var(--sig-red-fg)' }}
+              >
+                {t.reqTag}
+              </span>
+            ) : warnings[i] ? (
               <span
                 aria-label={t.warnTag}
                 className="rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase"
@@ -113,33 +123,33 @@ function Octagon({ meta, onTogglePort, t }) {
   const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
   const panels = [
     { p: 0, type: 'cardinal', a: V[0], b: V[1] },
-    { p: 2, type: 'cardinal', a: V[2], b: V[3] },
+    { p: 2, type: 'cardinal', a: V[6], b: V[7] },
     { p: 4, type: 'cardinal', a: V[4], b: V[5] },
-    { p: 6, type: 'cardinal', a: V[6], b: V[7] },
-    { p: 1, type: 'inter', a: V[1], b: V[2], ua: [290, 126], ub: [290, 36] },
-    { p: 3, type: 'inter', a: V[3], b: V[4], ua: [234, 290], ub: [324, 290] },
-    { p: 5, type: 'inter', a: V[5], b: V[6], ua: [70, 234], ub: [70, 324] },
-    { p: 7, type: 'inter', a: V[7], b: V[0], ua: [126, 70], ub: [36, 70] },
+    { p: 6, type: 'cardinal', a: V[2], b: V[3] },
+    { p: 1, type: 'inter', a: V[7], b: V[0], ua: [126, 70], ub: [36, 70] },
+    { p: 3, type: 'inter', a: V[5], b: V[6], ua: [70, 234], ub: [70, 324] },
+    { p: 5, type: 'inter', a: V[3], b: V[4], ua: [234, 290], ub: [324, 290] },
+    { p: 7, type: 'inter', a: V[1], b: V[2], ua: [290, 126], ub: [290, 36] },
   ]
   const labelPos = (panel, unfolded) => {
     if (panel.type === 'cardinal') {
       const m = mid(panel.a, panel.b)
       if (panel.p === 0) return [m[0], m[1] - 16]
       if (panel.p === 4) return [m[0], m[1] + 20]
-      if (panel.p === 2) return [m[0] + 20, m[1] + 4]
+      if (panel.p === 6) return [m[0] + 20, m[1] + 4]
       return [m[0] - 20, m[1] + 4]
     }
     if (unfolded) {
       const m = mid(panel.ua, panel.ub)
-      if (panel.p === 1) return [m[0] + 20, m[1] + 4]
-      if (panel.p === 3) return [m[0], m[1] + 20]
-      if (panel.p === 5) return [m[0] - 20, m[1] + 4]
+      if (panel.p === 7) return [m[0] + 20, m[1] + 4]
+      if (panel.p === 5) return [m[0], m[1] + 20]
+      if (panel.p === 3) return [m[0] - 20, m[1] + 4]
       return [m[0], m[1] - 16]
     }
     const m = mid(panel.a, panel.b)
-    if (panel.p === 1) return [m[0] + 18, m[1] - 6]
-    if (panel.p === 3) return [m[0] + 18, m[1] + 14]
-    if (panel.p === 5) return [m[0] - 18, m[1] + 14]
+    if (panel.p === 7) return [m[0] + 18, m[1] - 6]
+    if (panel.p === 5) return [m[0] + 18, m[1] + 14]
+    if (panel.p === 3) return [m[0] - 18, m[1] + 14]
     return [m[0] - 18, m[1] - 6]
   }
 
@@ -599,8 +609,8 @@ function StepFallbackSequence({ draft, setDraft, onEdited, t }) {
         </div>
       </div>
 
-      {missing.length > 0 && (
-        <Banner kind="warn">
+      {phases.length > 0 && missing.length > 0 && (
+        <Banner kind="error">
           <AlertTriangle size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
           <span>{t.missingStreamsWarn(missing.map((i) => `S${i}`).join(', '))}</span>
         </Banner>
@@ -674,9 +684,10 @@ function StepFallbackSequence({ draft, setDraft, onEdited, t }) {
           )
         })}
         {phases.length === 0 && (
-          <p className="rounded-xl px-4 py-4 text-sm" style={{ backgroundColor: 'var(--surface-raised)', color: 'var(--fg-secondary)' }}>
-            {t.noPhases}
-          </p>
+          <Banner kind="error">
+            <AlertTriangle size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
+            <span>{t.noPhases}</span>
+          </Banner>
         )}
       </div>
     </div>
@@ -919,6 +930,206 @@ function StepPhysicalDefaults({ draft, setDraft, t }) {
   )
 }
 
+/* ───────── Templates Picker Modal ───────── */
+function TemplatesModal({ open, onClose, onSelect, t }) {
+  const [items, setItems] = useState([])
+  const [source, setSource] = useState('server')
+  const [loading, setLoading] = useState(true)
+  const [loadErr, setLoadErr] = useState(null)
+  const [applyingName, setApplyingName] = useState(null)
+
+  const fetchList = useCallback(async () => {
+    setLoading(true)
+    setLoadErr(null)
+    try {
+      const res = await listTemplates()
+      setItems(res.templates)
+      setSource(res.source)
+    } catch {
+      setItems([])
+      setLoadErr(t.templatesError)
+    } finally {
+      setLoading(false)
+    }
+  }, [t.templatesError])
+
+  useEffect(() => {
+    if (!open) return
+    let cancelled = false
+    listTemplates()
+      .then((res) => {
+        if (cancelled) return
+        setItems(res.templates)
+        setSource(res.source)
+        setLoadErr(null)
+      })
+      .catch(() => {
+        if (cancelled) return
+        setItems([])
+        setLoadErr(t.templatesError)
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => { cancelled = true }
+  }, [open, t.templatesError])
+
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e) => {
+      if (e.key === 'Escape' && !applyingName) onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open, applyingName, onClose])
+
+  const handleApply = async (name) => {
+    setApplyingName(name)
+    setLoadErr(null)
+    try {
+      const data = await loadTemplate(name)
+      onSelect(name, data)
+      onClose()
+    } catch (e) {
+      setLoadErr(e?.message || t.templatesError)
+    } finally {
+      setApplyingName(null)
+    }
+  }
+
+  if (!open) return null
+  return (
+    <div
+      className="sall-modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="templates-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !applyingName) onClose()
+      }}
+    >
+      <div
+        className="flex max-h-[85dvh] w-full max-w-xl flex-col rounded-xl border p-5 sm:p-6"
+        style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)', boxShadow: 'var(--shadow-modal)' }}
+      >
+        <div className="mb-2 flex items-start justify-between gap-3">
+          <div>
+            <h3 id="templates-modal-title" className="type-h4" style={{ color: 'var(--fg)' }}>
+              {t.templatesModalTitle}
+            </h3>
+            <p className="mt-1.5 text-sm" style={{ color: 'var(--fg-secondary)' }}>
+              {t.templatesModalDesc}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={!!applyingName}
+            aria-label={t.templatesCloseAria}
+            className="sall-btn-ghost flex h-11 w-11 shrink-0 items-center justify-center disabled:opacity-40 sm:h-9 sm:w-9"
+          >
+            <X size={18} aria-hidden="true" />
+          </button>
+        </div>
+
+        <div className="mt-2 flex items-center justify-between gap-2">
+          <span className="font-mono text-xs" style={{ color: 'var(--fg-secondary)' }}>
+            templates/
+          </span>
+          <button
+            type="button"
+            onClick={fetchList}
+            disabled={loading || !!applyingName}
+            className="sall-btn-secondary inline-flex min-h-[40px] items-center gap-1.5 px-3 text-xs disabled:opacity-45 sm:min-h-[34px]"
+          >
+            <RefreshCw size={14} aria-hidden="true" className={loading ? 'animate-spin' : ''} />
+            {t.templatesRefresh}
+          </button>
+        </div>
+
+        <div className="mt-4 min-h-0 flex-1 space-y-2 overflow-y-auto pr-0.5">
+          {source === 'bundled' && !loading && !loadErr && items.length > 0 && (
+            <Banner kind="info">
+              <AlertTriangle size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
+              <span>{t.templatesBundledNote}</span>
+            </Banner>
+          )}
+
+          {loading && (
+            <div className="flex items-center justify-center gap-2 rounded-xl px-4 py-8 text-sm" style={{ backgroundColor: 'var(--surface-raised)', color: 'var(--fg-secondary)' }}>
+              <Loader2 size={16} aria-hidden="true" className="animate-spin" />
+              <span>{t.templatesLoading}</span>
+            </div>
+          )}
+
+          {!loading && loadErr && (
+            <Banner kind="error">
+              <AlertTriangle size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
+              <span>{loadErr}</span>
+            </Banner>
+          )}
+
+          {!loading && !loadErr && items.length === 0 && (
+            <div className="rounded-xl px-4 py-6 text-sm" style={{ backgroundColor: 'var(--surface-raised)', color: 'var(--fg-secondary)' }}>
+              {t.templatesEmpty}
+            </div>
+          )}
+
+          {!loading && items.map((item) => {
+            const isApplying = applyingName === item.name
+            const streamLabels = Array.isArray(item.activeStreams) && item.activeStreams.length > 0
+              ? item.activeStreams.map((s) => `S${s}`).join(', ')
+              : null
+            return (
+              <div
+                key={item.name}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3"
+                style={{ backgroundColor: 'var(--surface-raised)' }}
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-mono text-sm font-semibold" style={{ color: 'var(--fg)' }}>
+                    {item.name}
+                  </p>
+                  {item.valid ? (
+                    <p className="mt-0.5 text-xs" style={{ color: 'var(--fg-secondary)' }}>
+                      {t.templatesMeta(item.streamCount, item.fallbackCount)}
+                      {streamLabels ? ` (${streamLabels})` : ''}
+                    </p>
+                  ) : (
+                    <p className="mt-0.5 text-xs font-semibold" style={{ color: 'var(--sig-red-fg)' }}>
+                      {t.templatesInvalid}: {item.error}
+                    </p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleApply(item.name)}
+                  disabled={!item.valid || !!applyingName}
+                  className="sall-btn-primary inline-flex min-h-[44px] shrink-0 items-center gap-1.5 px-3.5 text-xs disabled:opacity-45 sm:min-h-[36px]"
+                >
+                  {isApplying && <Loader2 size={14} aria-hidden="true" className="animate-spin" />}
+                  {isApplying ? t.templatesLoadingFile : t.templatesApply}
+                </button>
+              </div>
+            )
+          })}
+        </div>
+
+        <div className="mt-4 flex justify-end border-t pt-3" style={{ borderColor: 'var(--border)' }}>
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={!!applyingName}
+            className="sall-btn-secondary min-h-[44px] px-4 text-sm disabled:opacity-45 sm:min-h-[40px]"
+          >
+            {t.cancel}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 /* ───────── Main ConfigEditor ───────── */
 export default function ConfigEditor({
   remoteConfig,
@@ -930,6 +1141,8 @@ export default function ConfigEditor({
 }) {
   const [step, setStep] = useState(0)
   const [saving, setSaving] = useState(false)
+  const [downloading, setDownloading] = useState(false)
+  const [templatesOpen, setTemplatesOpen] = useState(false)
   const [saveMsg, setSaveMsg] = useState(null)
   const [saveErr, setSaveErr] = useState(null)
   const [draft, setDraft] = useState(() => normalizeConfig(remoteConfig || {}).draft)
@@ -938,7 +1151,6 @@ export default function ConfigEditor({
   const [downstreamDirty, setDownstreamDirty] = useState(false)
   const [confirmReset, setConfirmReset] = useState(null)
   const [lastSyncAt, setLastSyncAt] = useState(null)
-  const downloadHandleRef = useRef(null)
 
   useEffect(() => {
     onDirtyChange?.(dirty)
@@ -1011,11 +1223,36 @@ export default function ConfigEditor({
     setConfirmReset(null)
   }
 
-  const errors = useMemo(() => (draft ? validateDraft(draft) : []), [draft])
+  const applyTemplate = (name, rawConfig) => {
+    const { draft: d, original: o } = normalizeConfig(rawConfig)
+    setDraft(d)
+    setOriginal(o)
+    setDirty(true)
+    setDownstreamDirty(false)
+    setSaveErr(null)
+    setSaveMsg(t.templateApplied(name))
+  }
+
+  const errors = useMemo(() => (draft ? validateDraft(draft, t) : []), [draft, t])
+  const fallbackEmpty = !draft || !Array.isArray(draft.fallback_sequence) || draft.fallback_sequence.length === 0
+  const fallbackMissing = useMemo(() => {
+    if (!draft) return []
+    const activeIds = (draft._ui_meta?.ports || []).filter((p) => p.enabled).map((p) => p.port)
+    const covered = new Set((draft.fallback_sequence || []).flatMap((p) => p.active_streams || []))
+    return activeIds.filter((id) => !covered.has(id))
+  }, [draft])
+  const fallbackIncomplete = fallbackEmpty || fallbackMissing.length > 0
   const canSave = !!draft && errors.length === 0 && !saving && wsConnected
+  const canDownload = !!draft && errors.length === 0 && !downloading
 
   const doSave = async () => {
     if (!draft || !onSaveConfig) return
+    const currentErrors = validateDraft(draft, t)
+    if (currentErrors.length > 0) {
+      setSaveErr(currentErrors.join(' '))
+      if (fallbackIncomplete) setStep(2)
+      return
+    }
     setSaving(true)
     setSaveErr(null)
     setSaveMsg(null)
@@ -1036,32 +1273,37 @@ export default function ConfigEditor({
 
   const doDownload = async () => {
     if (!draft) return
-    const body = serializeConfig(draft, original)
-    const json = JSON.stringify(body, null, 2)
-    const blob = new Blob([json], { type: 'application/json' })
-    if ('showSaveFilePicker' in window) {
-      try {
-        if (!downloadHandleRef.current) {
-          downloadHandleRef.current = await window.showSaveFilePicker({
-            suggestedName: 'config.json',
-            types: [{ description: 'JSON', accept: { 'application/json': ['.json'] } }],
-          })
-        }
-        const writable = await downloadHandleRef.current.createWritable()
-        await writable.write(blob)
-        await writable.close()
-        return
-      } catch (e) {
-        if (e?.name === 'AbortError') return
-        downloadHandleRef.current = null
-      }
+    const currentErrors = validateDraft(draft, t)
+    if (currentErrors.length > 0) {
+      setSaveErr(currentErrors.join(' '))
+      if (fallbackIncomplete) setStep(2)
+      return
     }
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = 'config.json'
-    a.click()
-    setTimeout(() => URL.revokeObjectURL(url), 1000)
+    setDownloading(true)
+    setSaveErr(null)
+    setSaveMsg(null)
+    const body = serializeConfig(draft, original)
+    const nowStr = new Date().toLocaleTimeString('en-GB')
+    try {
+      const saved = await saveConfigToTemplates(body, 'config.json')
+      setSaveMsg(t.savedTemplateMsg(saved?.path || 'templates/config.json', nowStr))
+    } catch (e) {
+      if (e?.status === 400) {
+        setSaveErr(e.message || t.saveFailDefault)
+        return
+      }
+      const json = JSON.stringify(body, null, 2)
+      const blob = new Blob([json], { type: 'application/json' })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = 'config.json'
+      a.click()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+      setSaveMsg(t.savedDownloadFallback(nowStr))
+    } finally {
+      setDownloading(false)
+    }
   }
 
   const stepWarnings = useMemo(() => {
@@ -1079,6 +1321,8 @@ export default function ConfigEditor({
     return w
   }, [draft])
 
+  const stepRequired = useMemo(() => [false, false, fallbackIncomplete, false], [fallbackIncomplete])
+
   return (
     <div className="space-y-6">
       <section className="space-y-6">
@@ -1095,15 +1339,19 @@ export default function ConfigEditor({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <button type="button" onClick={load} className="sall-btn-secondary inline-flex min-h-[40px] items-center gap-2 px-3 text-sm">
+            <button type="button" onClick={() => setTemplatesOpen(true)} className="sall-btn-secondary inline-flex min-h-[44px] items-center gap-2 px-3 text-sm sm:min-h-[40px]">
+              <FolderOpen size={15} aria-hidden="true" />
+              {t.templatesBtn}
+            </button>
+            <button type="button" onClick={load} className="sall-btn-secondary inline-flex min-h-[44px] items-center gap-2 px-3 text-sm sm:min-h-[40px]">
               <RefreshCw size={15} aria-hidden="true" />
               {t.reload}
             </button>
-            <button type="button" onClick={doDownload} disabled={!draft} className="sall-btn-secondary inline-flex min-h-[40px] items-center gap-2 px-3 text-sm disabled:opacity-45">
-              <Download size={15} aria-hidden="true" />
+            <button type="button" onClick={doDownload} disabled={!canDownload} className="sall-btn-secondary inline-flex min-h-[44px] items-center gap-2 px-3 text-sm disabled:opacity-45 sm:min-h-[40px]">
+              {downloading ? <Loader2 size={15} aria-hidden="true" className="animate-spin" /> : <Download size={15} aria-hidden="true" />}
               {t.download}
             </button>
-            <button type="button" onClick={doSave} disabled={!canSave} className="sall-btn-primary inline-flex min-h-[40px] items-center gap-2 px-4 text-sm disabled:opacity-45">
+            <button type="button" onClick={doSave} disabled={!canSave} className="sall-btn-primary inline-flex min-h-[44px] items-center gap-2 px-4 text-sm disabled:opacity-45 sm:min-h-[40px]">
               {saving ? <Loader2 size={15} aria-hidden="true" className="animate-spin" /> : <UploadCloud size={15} aria-hidden="true" />}
               {t.sync}
             </button>
@@ -1132,11 +1380,23 @@ export default function ConfigEditor({
           {errors.length > 0 && draft && (
             <Banner kind="error">
               <AlertTriangle size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
-              <div>
-                <p className="font-semibold">{t.validationTitle}</p>
-                <ul className="list-inside list-disc">
-                  {errors.map((e, i) => <li key={i}>{e}</li>)}
-                </ul>
+              <div className="flex flex-1 flex-wrap items-start justify-between gap-2">
+                <div>
+                  <p className="font-semibold">{t.validationTitle}</p>
+                  <ul className="list-inside list-disc">
+                    {errors.map((e, i) => <li key={i}>{e}</li>)}
+                  </ul>
+                </div>
+                {fallbackIncomplete && step !== 2 && (
+                  <button
+                    type="button"
+                    onClick={() => setStep(2)}
+                    className="sall-btn-secondary min-h-[40px] shrink-0 px-3 text-xs sm:min-h-[34px]"
+                    style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--sig-red-border)', color: 'var(--sig-red-fg)' }}
+                  >
+                    {t.goToFallback}
+                  </button>
+                )}
               </div>
             </Banner>
           )}
@@ -1144,7 +1404,7 @@ export default function ConfigEditor({
 
         {draft && (
           <div>
-            <StepTabs steps={t.steps} current={step} onSelect={setStep} warnings={stepWarnings} t={t} />
+            <StepTabs steps={t.steps} current={step} onSelect={setStep} warnings={stepWarnings} required={stepRequired} t={t} />
             {step === 0 && <StepLayout draft={draft} setDraft={markDirty} onStructural={onStructural} t={t} />}
             {step === 1 && <StepConflictMatrix draft={draft} setDraft={markDirty} onEdited={markDownstreamEdited} t={t} />}
             {step === 2 && <StepFallbackSequence draft={draft} setDraft={markDirty} onEdited={markDownstreamEdited} t={t} />}
@@ -1174,6 +1434,15 @@ export default function ConfigEditor({
           </div>
         )}
       </section>
+
+      {templatesOpen && (
+        <TemplatesModal
+          open={templatesOpen}
+          onClose={() => setTemplatesOpen(false)}
+          onSelect={applyTemplate}
+          t={t}
+        />
+      )}
 
       {confirmReset && (
         <div

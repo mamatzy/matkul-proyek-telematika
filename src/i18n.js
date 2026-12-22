@@ -39,7 +39,7 @@ export const COPY = {
       },
       monitor: {
         title: 'Camera Feeds',
-        subtitle: 'Review the latest approach snapshots captured from the four directional cameras around the intersection. Each tile pairs vehicle detection counts with the active lamp state for its assigned stream.',
+        subtitle: 'Review the latest approach snapshots captured for each configured lane around the intersection. Each tile pairs vehicle detection counts with the active lamp state for its assigned stream.',
       },
       config: {
         title: 'Configuration',
@@ -149,7 +149,8 @@ export const COPY = {
     },
 
     monitor: {
-      intro: 'Tiles refresh whenever the controller pushes a new image frame or queue update. If a camera shows Offline, confirm the node is online and sending snapshots from the north, east, south, and west approaches.',
+      intro: 'Tiles match the active lanes in your configuration and refresh whenever the controller pushes a new image frame or queue update. If a camera shows Offline, confirm the node is online and sending snapshots for each active approach.',
+      empty: 'No active lanes configured. Open Configuration to enable streams and camera views.',
       noSnapshot: 'No snapshot received',
       waitingFrame: 'Waiting for next frame',
       downHint: 'Connect Master WebBridge to stream camera frames.',
@@ -270,7 +271,7 @@ export const COPY = {
       },
       monitor: {
         title: 'Pantauan Kamera',
-        subtitle: 'Tinjau snapshot terbaru dari empat arah kamera di sekitar persimpangan. Setiap kotak menampilkan jumlah kendaraan terdeteksi beserta warna lampu untuk stream terkait.',
+        subtitle: 'Tinjau snapshot terbaru untuk setiap jalur aktif sesuai konfigurasi persimpangan. Setiap kotak menampilkan jumlah kendaraan terdeteksi beserta warna lampu untuk stream terkait.',
       },
       config: {
         title: 'Konfigurasi',
@@ -380,7 +381,8 @@ export const COPY = {
     },
 
     monitor: {
-      intro: 'Setiap kotak diperbarui otomatis saat controller mengirim frame gambar atau data antrean baru. Jika kamera tampil Offline, pastikan node aktif dan mengirim snapshot dari arah utara, timur, selatan, dan barat.',
+      intro: 'Jumlah jendela mengikuti jalur aktif di konfigurasi dan diperbarui otomatis saat controller mengirim frame gambar atau data antrean baru. Jika kamera tampil Offline, pastikan node aktif dan mengirim snapshot untuk setiap arah aktif.',
+      empty: 'Belum ada jalur aktif di konfigurasi. Buka Konfigurasi untuk mengaktifkan stream dan tampilan kamera.',
       noSnapshot: 'Snapshot belum diterima',
       waitingFrame: 'Menunggu frame berikutnya',
       downHint: 'Hubungkan Master WebBridge untuk menerima snapshot kamera.',

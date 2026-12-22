@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-const DIRS = { N: true, E: true, S: true, W: true }
+const PORT_LABELS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']
+const DIRS = { N: true, NE: true, E: true, SE: true, S: true, SW: true, W: true, NW: true }
 
 export function resolveWsUrl() {
   const envUrl = import.meta.env.VITE_WS_URL || import.meta.env.VITE_API_URL
@@ -68,19 +69,24 @@ export function useBridge(customUrl) {
   }, [])
 
   const mergeCameraSnapshot = useCallback((dir, m) => {
-    if (!DIRS[dir] || !m || !m.image) return
+    if (!m || !m.image) return
+    const posDir = Number.isInteger(m.pos) && m.pos >= 0 && m.pos < PORT_LABELS.length
+      ? PORT_LABELS[m.pos]
+      : null
+    const resolvedDir = posDir || dir
+    if (!DIRS[resolvedDir]) return
     const incomingRawTs = Number(m.ts || 0)
     const boxes = Array.isArray(m.boxes) ? m.boxes : []
     const imgSrc = m.image.startsWith('data:') ? m.image : `data:image/jpeg;base64,${m.image}`
 
     setFeeds((prev) => {
-      const existing = prev[dir]
+      const existing = prev[resolvedDir]
       if (existing && incomingRawTs > 0 && existing.rawTs && incomingRawTs < existing.rawTs) {
         return prev
       }
       return {
         ...prev,
-        [dir]: {
+        [resolvedDir]: {
           image: imgSrc,
           width: m.width || 640,
           height: m.height || 480,
@@ -245,7 +251,7 @@ export function useBridge(customUrl) {
             return
           }
 
-          if (m.dir && DIRS[m.dir]) {
+          if ((m.dir && DIRS[m.dir]) || (Number.isInteger(m.pos) && m.pos >= 0 && m.pos < PORT_LABELS.length)) {
             mergeCameraSnapshot(m.dir, m)
           }
         } catch {

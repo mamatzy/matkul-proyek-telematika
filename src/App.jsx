@@ -47,8 +47,7 @@ const DEFAULT_LANES = [
   { streams: [6, 7], lane_count: 2 },
 ]
 
-const DIRS = ['N', 'E', 'S', 'W']
-const CAM_POS = { N: 0, E: 1, S: 2, W: 3 }
+const PORT_LABELS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']
 const THEME_KEY = 'sall-theme'
 const NAV_IDS = ['dashboard', 'monitor', 'config']
 
@@ -823,26 +822,70 @@ function OverviewView({ state, dispatch, openMonitor, layout, setLayout, onResyn
   )
 }
 
-function CameraTile({ dir, state, feed, t }) {
-  const { signals, queues, connected, laneGroups } = state
-  const pos = CAM_POS[dir]
-  const arm = laneGroups?.[pos]
-  const sid = arm?.streams?.[0]
-  const color = sid != null ? (signals[sid] ?? 'OFF') : 'OFF'
-  const queue = sid != null ? queues[sid] : 0
+function buildCameraSlots(laneGroups) {
+  return (Array.isArray(laneGroups) ? laneGroups : [])
+    .map((arm, idx) => {
+      const streams = Array.isArray(arm?.streams)
+        ? arm.streams.filter((s) => Number.isInteger(s) && s >= 0 && s < 8)
+        : []
+      const primarySid = streams.find((s) => s % 2 === 0) ?? streams[0] ?? null
+      const dir = primarySid != null ? PORT_LABELS[primarySid] : PORT_LABELS[idx % PORT_LABELS.length]
+      const feedKeys = [...new Set([
+        ...streams.map((s) => PORT_LABELS[s]),
+        dir,
+      ].filter(Boolean))]
+      return {
+        key: streams.length ? streams.join('-') : `lane-${idx}`,
+        idx,
+        dir,
+        streams,
+        primarySid,
+        feedKeys,
+      }
+    })
+    .sort((a, b) => (a.primarySid ?? 99 + a.idx) - (b.primarySid ?? 99 + b.idx))
+}
+
+function resolveSlotColor(streams, signals) {
+  if (!streams.length) return 'OFF'
+  const colors = streams.map((sid) => signals[sid] ?? 'OFF')
+  if (colors.includes('GREEN')) return 'GREEN'
+  if (colors.includes('YELLOW')) return 'YELLOW'
+  if (colors.includes('RED')) return 'RED'
+  return 'OFF'
+}
+
+function pickLatestFeed(feeds, feedKeys) {
+  let latest = null
+  for (const key of feedKeys) {
+    const candidate = feeds?.[key]
+    if (!candidate?.image) continue
+    if (!latest || (candidate.rawTs || 0) >= (latest.rawTs || 0)) {
+      latest = candidate
+    }
+  }
+  return latest
+}
+
+function CameraTile({ slot, state, feed, t }) {
+  const { signals, queues, connected } = state
+  const { dir, streams, primarySid } = slot
+  const color = resolveSlotColor(streams, signals)
+  const streamLabel = streams.length ? streams.map((s) => `S${s}`).join(' + ') : t.monitor.unassigned
+  const queue = streams.reduce((sum, sid) => sum + (queues[sid] ?? 0), 0)
   const hasSnapshot = Boolean(feed && feed.image)
   const count = hasSnapshot ? feed.count : (connected ? Math.floor(queue) : 0)
   const down = !hasSnapshot && !connected
 
   return (
-    <article className="space-y-3">
+    <article className="min-w-0 space-y-3">
       <div className="relative aspect-video overflow-hidden rounded-xl" style={{ backgroundColor: 'var(--surface)' }}>
         {hasSnapshot ? (
           <img
             src={feed.image}
             width={640}
             height={360}
-            alt={t.monitor.altSnapshot(dir, sid)}
+            alt={t.monitor.altSnapshot(dir, primarySid)}
             className="h-full w-full object-cover"
           />
         ) : (
@@ -872,11 +915,11 @@ function CameraTile({ dir, state, feed, t }) {
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
+        <div className="min-w-0">
           <h3 className="type-h4" style={{ color: 'var(--fg)' }}>
             {t.monitor.cameraLabel(dir)}{' '}
             <span className="font-mono text-sm font-normal" style={{ color: 'var(--fg-secondary)' }}>
-              {sid != null ? `S${sid}` : t.monitor.unassigned}
+              {streamLabel}
             </span>
           </h3>
           <p className="mt-0.5 flex items-center gap-1.5 text-sm" style={{ color: 'var(--fg-secondary)' }}>
@@ -891,16 +934,37 @@ function CameraTile({ dir, state, feed, t }) {
 }
 
 function MonitoringView({ state, feeds, t }) {
+  const slots = buildCameraSlots(state.laneGroups)
+  const gridClass = slots.length <= 1
+    ? 'grid-cols-1 max-w-2xl'
+    : slots.length <= 4
+      ? 'grid-cols-1 md:grid-cols-2 gap-8 md:gap-10'
+      : slots.length <= 6
+        ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 md:gap-8'
+        : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 md:gap-8'
+
   return (
     <div className="space-y-8">
       <p className="type-p2 max-w-2xl" style={{ color: 'var(--fg-secondary)' }}>
         {t.monitor.intro}
       </p>
-      <div className="grid grid-cols-1 gap-8 md:grid-cols-2 md:gap-10">
-        {DIRS.map((d) => (
-          <CameraTile key={d} dir={d} state={state} feed={feeds[d]} t={t} />
-        ))}
-      </div>
+      {slots.length === 0 ? (
+        <p className="sall-surface-flat px-6 py-8 text-center text-sm" style={{ color: 'var(--fg-secondary)' }}>
+          {t.monitor.empty}
+        </p>
+      ) : (
+        <div className={`grid ${gridClass}`}>
+          {slots.map((slot) => (
+            <CameraTile
+              key={slot.key}
+              slot={slot}
+              state={state}
+              feed={pickLatestFeed(feeds, slot.feedKeys)}
+              t={t}
+            />
+          ))}
+        </div>
+      )}
     </div>
   )
 }

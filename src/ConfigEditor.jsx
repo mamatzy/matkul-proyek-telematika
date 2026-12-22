@@ -6,7 +6,7 @@ import {
 import {
   adjacentPort, buildStructuralSignature, clearanceSeconds, computeMaximalSafeSets,
   ensurePairConsistency, isIntercardinal, isSetSafe, normalizeConfig, pairedPartner,
-  serializeConfig, syncLanes, syncPairedLaneCounts, validateDraft,
+  resetDependents, serializeConfig, syncLanes, syncPairedLaneCounts, validateDraft,
 } from './configEditorUtils.js'
 import { COPY } from './i18n.js'
 
@@ -987,7 +987,13 @@ export default function ConfigEditor({
   const markDownstreamEdited = () => { setDownstreamDirty(true) }
 
   const onStructural = (nextDraft) => {
-    if (downstreamDirty) setConfirmReset(nextDraft)
+    const enabled = new Set((nextDraft._ui_meta?.ports || []).filter((p) => p.enabled).map((p) => p.port))
+    const fallback = Array.isArray(nextDraft.fallback_sequence) ? nextDraft.fallback_sequence : []
+    const covered = new Set(fallback.flatMap((ph) => ph.active_streams || []))
+    const staleFallback = fallback.length > 0 && (
+      [...covered].some((s) => !enabled.has(s)) || [...enabled].some((s) => !covered.has(s))
+    )
+    if (downstreamDirty || staleFallback) setConfirmReset(nextDraft)
     else {
       setDraft(nextDraft)
       setDirty(true)
@@ -997,7 +1003,7 @@ export default function ConfigEditor({
 
   const confirmApplyReset = () => {
     if (confirmReset) {
-      setDraft(confirmReset)
+      setDraft(resetDependents(confirmReset))
       setDirty(true)
       setDownstreamDirty(false)
       setSaveMsg(null)
